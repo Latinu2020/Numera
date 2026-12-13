@@ -5,11 +5,55 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node test-engine.cjs && node test-features.cjs && node test-dataio.cjs"
+    "test": "node test-engine.cjs && node test-features.cjs && node test-dataio.cjs",
+    "dist": "electron-builder --win nsis"
   },
   "license": "MIT",
+  "build": {
+    "appId": "com.latinu2020.numera",
+    "productName": "Numera",
+    "copyright": "Copyright © 2026 Latinu2020",
+    "asar": true,
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "index.html",
+      "styles.css",
+      "engine.js",
+      "dataio.js",
+      "renderer.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Numera-Setup-${version}.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Numera",
+      "uninstallDisplayName": "Numera",
+      "language": "1033",
+      "artifactName": "Numera-Setup-${version}.exe"
+    }
+  },
   "devDependencies": {
-    "electron": "^45.7.0"
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "xlsx": "^0.18.5"

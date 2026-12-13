@@ -14,6 +14,13 @@ npm.cmd start
 npm.cmd test      # testele motorului + date
 ```
 
+**Installer Windows (.exe):** descarcă `Numera-Setup-2.0.0.exe` din secțiunea
+[Releases](https://github.com/Latinu2020/Numera/releases) și rulează-l
+(instalează Numera cu shortcut pe Desktop și în Start Menu, dezinstalare din
+Setări → Aplicații). Instalatorul nu este semnat digital, deci Windows poate
+afișa avertizarea SmartScreen — alege „Mai multe informații → Executare oricum”.
+Pentru a construi instalatorul local: `npm.cmd run dist` (output în `dist/`).
+
 **Limba:** comutatorul `RO | EN` din bara de titlu (sau tabul Vizualizare).
 Interfața, ajutorul și mesajele de eroare sunt traduse; limba se păstrează
 automat și în fișierul salvat.
