@@ -1,0 +1,85 @@
+# Aplicație Numerică v2 — foaie de calcul tip Mathcad (RO / EN)
+
+Aplicație desktop Windows (Electron) bilingvă, cu interfață profesională
+tip Mathcad Prime: panglică cu taburi, pagină de calcul, casete matematice
+cu randare frumoasă (exponenți, fracții, matrice cu paranteze) la
+nefocalizare și editare liniară la clic.
+
+## Rulare
+
+```powershell
+cd C:\Data\opencode\aplicatie-numerica
+npm.cmd install   # o singură dată
+npm.cmd start
+npm.cmd test      # testele motorului + date
+```
+
+**Limba:** comutatorul `RO | EN` din bara de titlu (sau tabul Vizualizare).
+Interfața, ajutorul și mesajele de eroare sunt traduse; limba se păstrează
+automat și în fișierul salvat.
+
+## Format propriu: `.ncalc`
+
+- **Fișier → Salvează .ncalc / Deschide .ncalc** — formatul propriu al aplicației
+  (JSON versionat, extensia `.ncalc`). Conține regiunile (ecuații, text,
+  grafice, tabele de date), limba și metadate.
+- Fișierele `.ncalc.json` din v1 se deschid în continuare.
+- Autosalvarea locală păstrează foaia curentă între sesiuni.
+
+## Import / Export date (CSV și Excel)
+
+Tab **Date**:
+
+- **Import CSV / Excel** — deschide `.csv`, `.tsv`, `.xlsx`, `.xls`.
+  Creează pe foaie: un titlu, un **tabel** cu datele (antet + rânduri,
+  vizualizare tip Excel) și **variabile coloană** pentru coloanele numerice
+  (ex. `Fortă := [1.5;2.5;…]`), plus o matrice cu toate coloanele numerice.
+  Detectează automat delimitatorul (`, ; TAB |`) și antetul; CSV-ul românesc
+  cu `;` și zecimale cu virgulă este acceptat.
+- **Export CSV** — exportă rezultatele foii (`;`, UTF-8+BOM, se deschide
+  corect în Excel RO) sau, din butoanele unei regiuni-tabel, doar acel tabel.
+- **Export Excel** — workbook `.xlsx` cu foaia **Rezultate/Results** (o linie
+  per regiune: expresie, valoare, unitate, dimensiuni) și câte o foaie per
+  tabel importat.
+
+## Funcții Mathcad implementate
+
+- **Calcul live pe foaie**: definiții `x := 5`, funcții `f(x) := x^2+2x`,
+  evaluare instantă, reordonare prin drag, casete text.
+- **Unități de măsură**: `L := 1500 mm`, `to(L, m)` → `1.5 m`, `36 km/h`,
+  `F/A` → `N/m²` — peste 40 de unități (m, mm, cm, km, s, min, h, kg, g, N,
+  Pa, kPa, MPa, bar, psi, J, kJ, kWh, W, kW, hp, Hz, L, m², m³, deg, °, V …),
+  cu verificare de compatibilitate și conversii. Tabul **Unități** le inserează.
+- **Grafice XY**: `plot sin(x), cos(x) | x=0..6.28` (funcții pe interval) și
+  `plot(xv, yv)` (perechi de vectori importați/definiți), cu axe, grilă și legendă.
+- **Rezolvare ecuații**: `solve(x^2-2, x, 1)` / `findroot(...)`.
+- **Calcul numeric**: `integral(x^2, x, 0, 1)`, `deriv(x^3, x, 2)`,
+  `sumrange(k^2, k, 1, 4)`, `prodrange(...)`.
+- **Vectori și matrice**: intervale `1..10`, `0:0.5:2`, literal `[1,2;3,4]`,
+  transpusa `B'`, inversa `B^-1`, `det(B)`, indexare `B[2,1]` / `v[3]`,
+  operații elementwise `.* ./ .^`, `linspace`.
+- **Programare simplă**: comparații `< > ≤ ≥ == !=` și `if(condiție, a, b)`.
+- **Statistici**: `mean`, `median`, `stdev`, `var`, `sort`, `corr`, `min`, `max`, `sum`.
+- **Funcții matematice**: `sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round` + constante `π/pi`, `e`, `tau`.
+- **Zoom** 60–160% (tab Vizualizare), ștergere/navigare cu tastatura ca în Mathcad.
+
+Randarea expresiilor (nefocalizat) arată exponenți sus (`r²`), fracții
+suprapuse, Σ/∫ cu limite și matrice cu paranteze; clic pe expresie revine
+la editarea liniară (`x^2`, `a/b`).
+
+## Structură
+
+- `main.cjs` — Electron: fereastră, dialoguri, citire/scriere `.ncalc`, CSV, `.xlsx` (SheetJS)
+- `preload.cjs` — punte sigură între procese
+- `index.html` / `styles.css` — interfața (panglică cu taburi, pagină, tabele, grafice)
+- `renderer.js` — UI bilingv, regiuni, randare matematică, plot SVG, import/export date
+- `engine.js` — parser/evaluator: variabile, funcții, matrice, unități, solve, integrale/derivate numerice, plot-data, erori RO/EN
+- `dataio.js` — CSV pur (parsare/scriere), normalizare dataset, nume sigure
+- `test-engine.cjs`, `test-features.cjs`, `test-dataio.cjs` — teste automate
+
+## Limitări v2
+
+- Fără compatibilitate cu fișiere Mathcad reale (`.mcdx`) — doar formatul propriu `.ncalc`
+- Matricele cu unități mixte nu sunt suportate încă (elementele trebuie fără unitate)
+- Fără grafice 3D, imagini, OLE sau regiuni plasate liber pe pagină (ordinea e prin drag)
+- Simbolice limitate: derivate/integrale sunt numerice, nu simbolice CAS complete

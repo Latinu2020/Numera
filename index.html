@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ro">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Aplicație Numerică — foaie de calcul</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="ribbon">
+    <div class="titlebar">
+      <div class="app-mark">∑</div>
+      <div class="app-titles">
+        <div class="app-name" data-i18n="appName">Aplicație Numerică</div>
+        <div class="app-sub" id="docTitle">foaie de calcul</div>
+      </div>
+      <div class="title-controls">
+        <div class="lang-switch" role="group" aria-label="Language / Limbă">
+          <button class="lang-btn" data-lang="ro" title="Română">RO</button>
+          <button class="lang-btn" data-lang="en" title="English">EN</button>
+        </div>
+        <span class="save-dot" id="statusChip" title="">●</span>
+      </div>
+    </div>
+
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-tab="file" data-i18n="tabFile">Fișier</button>
+      <button class="tab" data-tab="math" data-i18n="tabMath">Matematică</button>
+      <button class="tab" data-tab="units" data-i18n="tabUnits">Unități</button>
+      <button class="tab" data-tab="plot" data-i18n="tabPlot">Grafic</button>
+      <button class="tab" data-tab="data" data-i18n="tabData">Date</button>
+      <button class="tab" data-tab="view" data-i18n="tabView">Vizualizare</button>
+    </nav>
+
+    <section class="tab-panel active" data-panel="file">
+      <div class="tool-group">
+        <button class="tool primary" id="btnNew"><span class="tool-icon">＋</span><span data-i18n="new">Nou</span></button>
+        <button class="tool" id="btnOpen"><span class="tool-icon">▤</span><span data-i18n="open">Deschide .ncalc</span></button>
+        <button class="tool" id="btnSave"><span class="tool-icon">💾</span><span data-i18n="save">Salvează .ncalc</span></button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <button class="tool" id="btnSample"><span data-i18n="sample">Exemplu</span></button>
+        <button class="tool danger" id="btnClear"><span data-i18n="clearAll">Șterge tot</span></button>
+      </div>
+      <span class="panel-note" data-i18n="ownFormatNote">Format propriu: .ncalc</span>
+    </section>
+
+    <section class="tab-panel" data-panel="math">
+      <div class="tool-group">
+        <button class="tool primary" id="btnAddMath"><span class="tool-icon">𝑥</span><span data-i18n="equation">Ecuație</span></button>
+        <button class="tool" id="btnAddText"><span class="tool-icon">T</span><span data-i18n="text">Text</span></button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group" data-i18n-aria="symbols">
+        <button class="tool sym" data-insert="π" title="π">π</button>
+        <button class="tool sym" data-insert="√(" title="√">√</button>
+        <button class="tool sym" data-insert="^2" title="x²">𝑥²</button>
+        <button class="tool sym" data-insert="^" title="xⁿ">𝑥ⁿ</button>
+        <button class="tool sym" data-insert="·" title="·">·</button>
+        <button class="tool sym" data-insert="÷" title="÷">÷</button>
+        <button class="tool sym" data-insert=" := " title=":=">:=</button>
+        <button class="tool sym" data-insert="'" title="ᵀ">ᵀ</button>
+        <button class="tool sym" data-insert=" ≤ " title="≤">≤</button>
+        <button class="tool sym" data-insert=" ≥ " title="≥">≥</button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <button class="tool sym wide" data-insert="sin(" title="sin">sin</button>
+        <button class="tool sym wide" data-insert="ln(" title="ln">ln</button>
+        <button class="tool sym wide" data-insert="det(" title="det">det</button>
+        <button class="tool sym wide" data-insert="solve(" title="solve">solve</button>
+        <button class="tool sym wide" data-insert="integral(" title="integral">∫</button>
+        <button class="tool sym wide" data-insert="if(" title="if">if</button>
+      </div>
+    </section>
+
+    <section class="tab-panel" data-panel="units">
+      <span class="panel-label" data-i18n="unitsInsert">Inserează unitatea:</span>
+      <div class="tool-group units">
+        <button class="tool sym wide" data-insert=" m">m</button>
+        <button class="tool sym wide" data-insert=" mm">mm</button>
+        <button class="tool sym wide" data-insert=" cm">cm</button>
+        <button class="tool sym wide" data-insert=" km">km</button>
+        <button class="tool sym wide" data-insert=" s">s</button>
+        <button class="tool sym wide" data-insert=" min">min</button>
+        <button class="tool sym wide" data-insert=" h">h</button>
+        <button class="tool sym wide" data-insert=" kg">kg</button>
+        <button class="tool sym wide" data-insert=" g">g</button>
+        <button class="tool sym wide" data-insert=" N">N</button>
+        <button class="tool sym wide" data-insert=" Pa">Pa</button>
+        <button class="tool sym wide" data-insert=" kPa">kPa</button>
+        <button class="tool sym wide" data-insert=" J">J</button>
+        <button class="tool sym wide" data-insert=" W">W</button>
+        <button class="tool sym wide" data-insert=" m/s">m/s</button>
+        <button class="tool sym wide" data-insert=" km/h">km/h</button>
+        <button class="tool sym wide" data-insert=" deg">°</button>
+      </div>
+      <span class="panel-note" data-i18n="unitsNote">Conversie: to(valoare, unitate)</span>
+    </section>
+
+    <section class="tab-panel" data-panel="plot">
+      <div class="tool-group">
+        <button class="tool primary" id="btnAddPlot"><span class="tool-icon">📈</span><span data-i18n="plotFunction">Grafic funcție</span></button>
+        <button class="tool" id="btnAddPlotXY"><span class="tool-icon">⋰</span><span data-i18n="plotXY">Grafic XY (exemplu)</span></button>
+      </div>
+      <span class="panel-note" data-i18n="plotNote">plot sin(x), cos(x) | x=0..6.28 · plot(xv, yv)</span>
+    </section>
+
+    <section class="tab-panel" data-panel="data">
+      <div class="tool-group">
+        <button class="tool primary" id="btnImportData"><span class="tool-icon">📥</span><span data-i18n="importData">Import CSV / Excel</span></button>
+        <button class="tool" id="btnExportCsv"><span class="tool-icon">↓</span><span data-i18n="exportCsv">Export CSV</span></button>
+        <button class="tool" id="btnExportXlsx"><span class="tool-icon">↓</span><span data-i18n="exportExcel">Export Excel</span></button>
+      </div>
+      <span class="panel-note" data-i18n="dataNote">Importul creează tabel + variabile coloană pe foaie</span>
+    </section>
+
+    <section class="tab-panel" data-panel="view">
+      <div class="tool-group">
+        <button class="tool" id="btnLangRo">🇷🇴 Română</button>
+        <button class="tool" id="btnLangEn">🇬🇧 English</button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <button class="tool sym" id="btnZoomOut" title="Zoom −">−</button>
+        <span class="zoom-label" id="zoomLabel">100%</span>
+        <button class="tool sym" id="btnZoomIn" title="Zoom +">+</button>
+        <button class="tool" id="btnZoomReset" data-i18n="zoomReset">100%</button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <button class="tool" id="btnHelp"><span data-i18n="help">Ajutor</span></button>
+      </div>
+    </section>
+
+    <section id="helpPanel" class="help" hidden></section>
+  </header>
+
+  <main class="workspace">
+    <div class="page" id="page" aria-label="Foaie de calcul"></div>
+    <p class="page-hint" id="pageHint"></p>
+  </main>
+
+  <footer class="statusbar">
+    <span id="statusText">Gata</span>
+    <span class="spacer"></span>
+    <span id="zoomStatus">100%</span>
+    <span class="status-sep"></span>
+    <span id="regionCount">0</span>
+  </footer>
+
+  <input type="file" id="fileInput" accept=".ncalc,.json,application/json" hidden />
+  <input type="file" id="dataFileInput" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden />
+  <script src="engine.js"></script>
+  <script src="dataio.js"></script>
+  <script src="renderer.js"></script>
+</body>
+</html>

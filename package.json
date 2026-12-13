@@ -1,0 +1,17 @@
+{
+  "name": "aplicatie-numerica",
+  "version": "2.0.0",
+  "description": "Aplicație numerică desktop tip Mathcad (RO/EN) — ecuații live, unități, grafice, solve, import/export CSV și Excel, format propriu .ncalc",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test-engine.cjs && node test-features.cjs && node test-dataio.cjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "dependencies": {
+    "xlsx": "^0.18.5"
+  }
+}

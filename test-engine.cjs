@@ -1,0 +1,78 @@
+const assert = require('assert');
+const { evaluateDocument, formatValue } = require('./engine.js');
+
+function run(contents) {
+  return evaluateDocument(contents.map((c) => ({ type: 'math', content: c })));
+}
+function val(contents, idx) {
+  if (idx === undefined) idx = contents.length - 1;
+  const r = run(contents);
+  assert.strictEqual(r[idx].status, 'ok', `expected ok at ${idx}, got ${JSON.stringify(r[idx])} for ${JSON.stringify(contents)}`);
+  return r[idx].value;
+}
+function approx(a, b, eps = 1e-9) {
+  assert(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
+}
+
+// definiții și evaluare
+let r = run(['x := 5', 'x + 1']);
+assert.strictEqual(r[0].status, 'definition');
+assert.strictEqual(r[1].value, 6);
+
+// precedență, putere, înmulțire implicită
+assert.strictEqual(val(['2 + 3·4']), 14);
+assert.strictEqual(val(['2^3^2']), 512);
+assert.strictEqual(run(['3x'])[0].status, 'error'); // x nedefinit
+assert.strictEqual(val(['x := 4', '3x + 1'], 1), 13);
+assert.strictEqual(val(['(2)(3)']), 6);
+assert.strictEqual(val(['-2^2']), -4);
+assert.strictEqual(val(['5!']), 120);
+approx(val(['π']), Math.PI);
+approx(val(['r := 2.5', 'π·r^2'], 1), Math.PI * 6.25);
+
+// funcții definite de utilizator
+assert.strictEqual(val(['f(x) := x^2 + 2·x + 1', 'f(3)'], 1), 16);
+assert.strictEqual(val(['g(a,b) := a/b', 'g(10,4)'], 1), 2.5);
+assert.strictEqual(run(['f(x) := x', 'f(1,2)'])[1].status, 'error');
+
+// matrice, determinant, transpunere, inversă
+const B = val(['B := [1,2;3,4]', 'B'], 1);
+assert.deepStrictEqual(B.rows, [[1, 2], [3, 4]]);
+assert.strictEqual(val(['B := [1,2;3,4]', 'det(B)'], 1), -2);
+const Bt = val(['B := [1,2;3,4]', "B'"], 1);
+assert.deepStrictEqual(Bt.rows, [[1, 3], [2, 4]]);
+const Bin = val(['B := [1,2;3,4]', 'B^-1'], 1);
+// inversa lui [[1,2],[3,4]] = 1/det · [[4,-2],[-3,1]] cu det=-2
+approx(Bin.rows[0][0], -2); approx(Bin.rows[0][1], 1);
+approx(Bin.rows[1][0], 1.5); approx(Bin.rows[1][1], -0.5);
+assert.strictEqual(val(['2·[1,2;3,4]']).rows[1][1], 8);
+assert.deepStrictEqual(val(['[1,2;3,4]·[5,6;7,8]']).rows, [[19, 22], [43, 50]]);
+
+// funcții încorporate
+approx(val(['sqrt(16) + sin(π/2)']), 5);
+assert.strictEqual(val(['abs(-7)']), 7);
+assert.strictEqual(val(['sum([1,2,3])']), 6);
+assert.strictEqual(val(['max(1,9,3)']), 9);
+assert.strictEqual(run(['linspace(0,1,5)'])[0].value.rows.length, 5);
+
+// erori controlate
+assert.strictEqual(run(['y + 1'])[0].status, 'error'); // nedefinit
+assert.strictEqual(run(['1/0'])[0].status, 'error');
+assert.strictEqual(run(['[1,2;3]'])[0].status, 'error'); // rânduri neuniforme
+assert.strictEqual(run(['det([1,2;3,4;5,6])'])[0].status, 'error'); // nedreptunghiulară pătrată
+
+// redefinire: valorile de mai sus nu se schimbă retroactiv în alte regiuni? (secvențial)
+const seq = run(['x := 2', 'x', 'x := 10', 'x']);
+assert.strictEqual(seq[1].value, 2);
+assert.strictEqual(seq[3].value, 10);
+
+// formatul exemplului demonstrativ
+const demo = run([
+  'r := 2.5', 'A := π·r^2', 'A', 'l := 10', 'V := A·l', 'V =',
+  'f(x) := x^2 + 2·x + 1', 'f(3)', 'B := [1,2;3,4]', 'det(B)', "B'", 'B^-1',
+]);
+demo.forEach((d, i) => assert(d.status === 'ok' || d.status === 'definition', `demo[${i}] ${JSON.stringify(d)}`));
+approx(demo[5].value, Math.PI * 6.25 * 10);
+
+console.log('test-engine: toate testele au trecut ✔');
+console.log('Exemplu formatat:', formatValue(demo[5].value));
