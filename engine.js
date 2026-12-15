@@ -478,15 +478,19 @@
     return mat(out);
   }
 
+  // Toleranță relativă la scara matricei (rigidități de 1e-15 nu sunt „zero”).
+  function maxAbs(rows) { let m = 0; for (const r of rows) for (const x of r) m = Math.max(m, Math.abs(x)); return m || 1; }
+
   function determinant(rowsInput) {
     const rows = rowsInput.map((r) => r.slice());
     const s = shape(rows);
     if (s.r !== s.c) throw new Error(L('Determinantul este definit doar pentru matrice pătrate', 'Determinant is only defined for square matrices'));
     const n = s.r;
+    const tol = 1e-12 * maxAbs(rows);
     let det = 1;
     for (let col = 0; col < n; col++) {
       let pivot = -1;
-      for (let r = col; r < n; r++) if (Math.abs(rows[r][col]) > 1e-12) { pivot = r; break; }
+      for (let r = col; r < n; r++) if (Math.abs(rows[r][col]) > tol) { pivot = r; break; }
       if (pivot === -1) return 0;
       if (pivot !== col) { const tmp = rows[col]; rows[col] = rows[pivot]; rows[pivot] = tmp; det = -det; }
       det *= rows[col][col];
@@ -504,11 +508,12 @@
     const s = shape(rows);
     if (s.r !== s.c) throw new Error(L('Inversa este definită doar pentru matrice pătrate', 'Inverse is only defined for square matrices'));
     const n = s.r;
+    const tol = 1e-12 * maxAbs(rows);
     const aug = rows.map((row, i) => row.concat(Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))));
     for (let col = 0; col < n; col++) {
       let pivot = col, best = Math.abs(aug[col][col]);
       for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > best) { best = Math.abs(aug[r][col]); pivot = r; }
-      if (best < 1e-12) throw new Error(L('Matricea nu este inversabilă (determinant nul)', 'Matrix is not invertible (zero determinant)'));
+      if (best <= tol) throw new Error(L('Matricea nu este inversabilă (determinant nul)', 'Matrix is not invertible (zero determinant)'));
       if (pivot !== col) { const tmp = aug[col]; aug[col] = aug[pivot]; aug[pivot] = tmp; }
       const piv = aug[col][col];
       for (let c = 0; c < aug[col].length; c++) aug[col][c] /= piv;
@@ -740,9 +745,151 @@
     return flatten(v);
   }
 
+  // ---------- Funcții matriceale ----------
+  function squareOf(v, name) {
+    const rows = toMatrix(v);
+    const s = shape(rows);
+    if (s.r !== s.c) throw new Error(L(`${name}: matricea trebuie să fie pătrată`, `${name}: matrix must be square`));
+    return rows;
+  }
+  function posInt(v, name) {
+    if (!isNum(v) || !Number.isInteger(v) || v < 1 || v > 10000) throw new Error(L(`${name}: se aștepta un întreg pozitiv (max 10000)`, `${name}: expected a positive integer (max 10000)`));
+    return v;
+  }
+  function filled(r, c, v) { return mat(Array.from({ length: r }, () => Array(c).fill(v))); }
+
+  // Rezolvă A·x = b prin eliminare Gauss cu pivotare parțială; b poate avea mai multe coloane.
+  function lsolve(aRows, bRows) {
+    const n = squareOf(mat(aRows), 'lsolve').length;
+    if (bRows.length !== n) throw new Error(L('lsolve(A,b): b trebuie să aibă același număr de rânduri ca A', 'lsolve(A,b): b must have as many rows as A'));
+    const m = shape(bRows).c;
+    const tol = 1e-12 * maxAbs(aRows);
+    const aug = aRows.map((row, i) => row.concat(bRows[i]));
+    for (let col = 0; col < n; col++) {
+      let piv = col;
+      for (let r = col + 1; r < n; r++) if (Math.abs(aug[r][col]) > Math.abs(aug[piv][col])) piv = r;
+      if (Math.abs(aug[piv][col]) <= tol) throw new Error(L('Sistem singular: matricea nu este inversabilă', 'Singular system: matrix is not invertible'));
+      [aug[col], aug[piv]] = [aug[piv], aug[col]];
+      for (let r = col + 1; r < n; r++) {
+        const f = aug[r][col] / aug[col][col];
+        for (let c = col; c < n + m; c++) aug[r][c] -= f * aug[col][c];
+      }
+    }
+    const x = Array.from({ length: n }, () => Array(m).fill(0));
+    for (let k = 0; k < m; k++) {
+      for (let i = n - 1; i >= 0; i--) {
+        let sum = aug[i][n + k];
+        for (let j = i + 1; j < n; j++) sum -= aug[i][j] * x[j][k];
+        x[i][k] = checkNum(sum / aug[i][i]);
+      }
+    }
+    return x;
+  }
+
+  function matRank(rowsInput) {
+    const rows = rowsInput.map((r) => r.slice());
+    const s = shape(rows);
+    const tol = 1e-10 * maxAbs(rows) * Math.max(s.r, s.c);
+    let rank = 0;
+    for (let col = 0; col < s.c && rank < s.r; col++) {
+      let piv = rank;
+      for (let r = rank + 1; r < s.r; r++) if (Math.abs(rows[r][col]) > Math.abs(rows[piv][col])) piv = r;
+      if (Math.abs(rows[piv][col]) <= tol) continue;
+      [rows[rank], rows[piv]] = [rows[piv], rows[rank]];
+      for (let r = rank + 1; r < s.r; r++) {
+        const f = rows[r][col] / rows[rank][col];
+        for (let c = col; c < s.c; c++) rows[r][c] -= f * rows[rank][c];
+      }
+      rank++;
+    }
+    return rank;
+  }
+
+  // Valori/vectori proprii pentru matrice SIMETRICE (metoda Jacobi) — cazul rigidităților, inerțiilor, tensiunilor.
+  function eigenSym(rowsInput) {
+    const a = rowsInput.map((r) => r.slice());
+    const n = a.length;
+    const scale = maxAbs(a);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      if (Math.abs(a[i][j] - a[j][i]) > 1e-9 * scale) throw new Error(L('Valorile proprii sunt implementate doar pentru matrice simetrice', 'Eigenvalues are only implemented for symmetric matrices'));
+    }
+    const v = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
+    for (let sweep = 0; sweep < 100; sweep++) {
+      let off = 0;
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) off += a[i][j] * a[i][j];
+      if (off <= 1e-30 * scale * scale) break;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+        if (Math.abs(a[p][q]) < 1e-300) continue;
+        const theta = (a[q][q] - a[p][p]) / (2 * a[p][q]);
+        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
+        const c = 1 / Math.sqrt(t * t + 1), sn = t * c;
+        for (let k = 0; k < n; k++) { const akp = a[k][p], akq = a[k][q]; a[k][p] = c * akp - sn * akq; a[k][q] = sn * akp + c * akq; }
+        for (let k = 0; k < n; k++) { const apk = a[p][k], aqk = a[q][k]; a[p][k] = c * apk - sn * aqk; a[q][k] = sn * apk + c * aqk; }
+        for (let k = 0; k < n; k++) { const vkp = v[k][p], vkq = v[k][q]; v[k][p] = c * vkp - sn * vkq; v[k][q] = sn * vkp + c * vkq; }
+      }
+    }
+    const order = a.map((_, i) => i).sort((i, j) => a[i][i] - a[j][j]);
+    return { values: order.map((i) => a[i][i]), vectors: v.map((row) => order.map((j) => row[j])) };
+  }
+
+  function callMatrixFn(name, args) {
+    const need = (n) => { if (args.length !== n) throw new Error(L(`Funcția ${name} așteaptă ${n} argument(e)`, `Function ${name} expects ${n} argument(s)`)); };
+    switch (name) {
+      case 'identity': { need(1); const n = posInt(args[0], name); return mat(Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)))); }
+      case 'zeros': need(2); return filled(posInt(args[0], name), posInt(args[1], name), 0);
+      case 'ones': need(2); return filled(posInt(args[0], name), posInt(args[1], name), 1);
+      case 'diag': {
+        need(1);
+        const f = flatten(args[0]);
+        return mat(f.map((x, i) => f.map((_, j) => (i === j ? x : 0))));
+      }
+      case 'trace': { need(1); const r = squareOf(args[0], name); return checkNum(r.reduce((acc, row, i) => acc + row[i], 0)); }
+      case 'norm': { need(1); return checkNum(Math.sqrt(flatten(args[0]).reduce((acc, x) => acc + x * x, 0))); }
+      case 'dot': {
+        need(2);
+        const x = flatten(args[0]), y = flatten(args[1]);
+        if (x.length !== y.length) throw new Error(L('dot: vectorii trebuie să aibă aceeași lungime', 'dot: vectors must have the same length'));
+        return checkNum(x.reduce((acc, xi, i) => acc + xi * y[i], 0));
+      }
+      case 'cross': {
+        need(2);
+        const x = flatten(args[0]), y = flatten(args[1]);
+        if (x.length !== 3 || y.length !== 3) throw new Error(L('cross: vectori cu 3 componente', 'cross: 3-component vectors required'));
+        return mat([[x[1] * y[2] - x[2] * y[1]], [x[2] * y[0] - x[0] * y[2]], [x[0] * y[1] - x[1] * y[0]]]);
+      }
+      case 'lsolve': { need(2); return mat(lsolve(toMatrix(args[0]), toMatrix(args[1]))); }
+      case 'rank': need(1); return matRank(toMatrix(args[0]));
+      case 'augment': {
+        need(2);
+        const a = toMatrix(args[0]), b = toMatrix(args[1]);
+        if (a.length !== b.length) throw new Error(L('augment: matricele trebuie să aibă același număr de rânduri', 'augment: matrices must have the same number of rows'));
+        return mat(a.map((row, i) => row.concat(b[i])));
+      }
+      case 'stack': {
+        need(2);
+        const a = toMatrix(args[0]), b = toMatrix(args[1]);
+        if (shape(a).c !== shape(b).c) throw new Error(L('stack: matricele trebuie să aibă același număr de coloane', 'stack: matrices must have the same number of columns'));
+        return mat(a.concat(b));
+      }
+      case 'submatrix': { // submatrix(A, r1, r2, c1, c2) — indici de la 1, ca în Mathcad
+        need(5);
+        const a = toMatrix(args[0]);
+        const [r1, r2, c1, c2] = args.slice(1);
+        const sh = shape(a);
+        if (![r1, r2, c1, c2].every(Number.isInteger) || r1 < 1 || c1 < 1 || r2 < r1 || c2 < c1 || r2 > sh.r || c2 > sh.c) throw new Error(L('submatrix: indici în afara matricei', 'submatrix: indices out of range'));
+        return mat(a.slice(r1 - 1, r2).map((row) => row.slice(c1 - 1, c2)));
+      }
+      case 'eigenvals': { need(1); return mat(eigenSym(squareOf(args[0], name)).values.map((x) => [x])); }
+      case 'eigenvecs': { need(1); return mat(eigenSym(squareOf(args[0], name)).vectors); }
+      default: return undefined;
+    }
+  }
+
   function callBuiltin(name, args) {
     const need = (n) => { if (args.length !== n) throw new Error(L(`Funcția ${name} așteaptă ${n} argument(e)`, `Function ${name} expects ${n} argument(s)`)); };
     args = args.map(unwrap);
+    const mres = callMatrixFn(name, args);
+    if (mres !== undefined) return mres;
     if (name === 'det') { need(1); return checkNum(determinant(toMatrix(args[0]))); }
     if (name === 'inv') { need(1); return inverse(toMatrix(args[0])); }
     if (name === 'transpose' || name === 'trn') { need(1); return transpose(args[0]); }

@@ -169,7 +169,7 @@
       <h3>Plots & data</h3><ul>
       <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
       <li>File → own format <code>.ncalc</code>; Data tab → CSV / Excel import & export</li>
-      <li>Functions: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv sum mean median stdev sort corr linspace to</li></ul>
+      <li>Functions: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
       <h3>Editing</h3><ul><li><code>Enter</code> new region • <code>↑/↓</code> navigate • <code>Backspace</code> on empty deletes • drag ⠿ reorders</li></ul>
       </div></div>`;
     }
@@ -193,7 +193,7 @@
     <h3>Grafice și date</h3><ul>
     <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
     <li>Fișier → format propriu <code>.ncalc</code>; tabul Date → import/export CSV / Excel</li>
-    <li>Funcții: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv sum mean median stdev sort corr linspace to</li></ul>
+    <li>Funcții: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
     <h3>Editare</h3><ul><li><code>Enter</code> casetă nouă • <code>↑/↓</code> navigare • <code>Backspace</code> pe goală șterge • trage ⠿ reordonează</li></ul>
     </div></div>`;
   }

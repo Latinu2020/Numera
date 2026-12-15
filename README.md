@@ -65,6 +65,7 @@ Tab **Date**:
 - **Vectori și matrice**: intervale `1..10`, `0:0.5:2`, literal `[1,2;3,4]`,
   transpusa `B'`, inversa `B^-1`, `det(B)`, indexare `B[2,1]` / `v[3]`,
   operații elementwise `.* ./ .^`, `linspace`.
+- **Funcții matriceale**: `identity(n)`, `zeros(r,c)`, `ones(r,c)`, `diag(v)`, `trace`, `norm`, `dot`, `cross`, `rank`, `lsolve(A,b)` (rezolvă A·x=b), `augment`, `stack`, `submatrix(A,r1,r2,c1,c2)`, `eigenvals`/`eigenvecs` (matrice simetrice).
 - **Programare simplă**: comparații `< > ≤ ≥ == !=` și `if(condiție, a, b)`.
 - **Statistici**: `mean`, `median`, `stdev`, `var`, `sort`, `corr`, `min`, `max`, `sum`.
 - **Funcții matematice**: `sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round` + constante `π/pi`, `e`, `tau`.

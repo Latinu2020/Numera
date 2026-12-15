@@ -90,3 +90,29 @@ console.log('Exemplu formatat:', formatValue(demo[5].value));
   assert.strictEqual(val(['x := 0.1+0.2', 'x==0.3'], 1), 1);
   assert.strictEqual(val(['1 == 2']), 0);
 }
+
+// --- funcții matriceale ---
+{
+  const rowsOf = (c) => val(c).rows;
+  const A = 'A := [2,1;1,3]';
+  assert.deepStrictEqual(rowsOf(['identity(2)']), [[1, 0], [0, 1]]);
+  assert.deepStrictEqual(rowsOf(['zeros(2,3)']), [[0, 0, 0], [0, 0, 0]]);
+  assert.deepStrictEqual(rowsOf(['diag([1,2])']), [[1, 0], [0, 2]]);
+  assert.strictEqual(val(['trace([1,2;3,4])']), 5);
+  assert.strictEqual(val(['norm([3;4])']), 5);
+  assert.strictEqual(val(['dot([1;2],[3;4])']), 11);
+  assert.deepStrictEqual(rowsOf(['cross([1;0;0],[0;1;0])']), [[0], [0], [1]]);
+  assert.strictEqual(val(['rank([1,2;2,4])']), 1);
+  assert.strictEqual(val(['rank([1,2;3,4])']), 2);
+  const x = rowsOf([A, 'lsolve(A,[1;2])']);
+  approx(x[0][0], 0.2); approx(x[1][0], 0.6);
+  assert.strictEqual(run(['lsolve([1,2;2,4],[1;2])'])[0].status, 'error'); // singular
+  assert.deepStrictEqual(rowsOf(['augment([1;2],[3;4])']), [[1, 3], [2, 4]]);
+  assert.deepStrictEqual(rowsOf(['stack([1,2],[3,4])']), [[1, 2], [3, 4]]);
+  assert.deepStrictEqual(rowsOf(['submatrix([1,2;3,4],2,2,1,2)']), [[3, 4]]);
+  const ev = rowsOf(['eigenvals([2,1;1,3])']);
+  approx(ev[0][0], (5 - Math.sqrt(5)) / 2); approx(ev[1][0], (5 + Math.sqrt(5)) / 2);
+  assert.strictEqual(run(['eigenvals([1,2;0,1])'])[0].status, 'error'); // nesimetrică
+  // matrice cu valori foarte mici (rigidități) nu sunt „singulare”
+  approx(val(['det([1e-15,0;0,2e-15])']), 2e-30, 1e-40);
+}
