@@ -116,3 +116,20 @@ console.log('Exemplu formatat:', formatValue(demo[5].value));
   // matrice cu valori foarte mici (rigidități) nu sunt „singulare”
   approx(val(['det([1e-15,0;0,2e-15])']), 2e-30, 1e-40);
 }
+
+// --- „=” ca definiție și mesaje de eroare clare ---
+{
+  let r = run(['x=89', 'y=10', 'x + y']);
+  assert.strictEqual(r[0].status, 'definition');
+  assert.strictEqual(r[2].value, 99);
+  assert.strictEqual(val(['f(t)=t^2', 'f(3)']), 9);
+  assert.strictEqual(val(['x := 2', 'x =']), 2);
+  assert.strictEqual(val(['x=3', 'x==3']), 1); // == rămâne comparație
+  r = run(['x^2 = 4']);
+  assert.strictEqual(r[0].status, 'error');
+  assert(/solve\(/.test(r[0].message));
+  r = run(['x + 1', 'x = 2']);
+  assert(/mai jos/.test(r[0].message), r[0].message);
+  r = run(['x = 1/0', 'x + 1']);
+  assert(/are o eroare/.test(r[1].message), r[1].message);
+}

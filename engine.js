@@ -234,30 +234,34 @@
 
   function parseWith(tokens) { return new Parser(tokens); }
 
+  // „nume = expresie” și „f(x) = expresie” sunt definiții (ca „:=”), pentru cine vine din Excel/calculator.
+  // „expresie =” (fără dreapta) afișează valoarea, ca în Mathcad.
+  function toDefinition(node, body) {
+    if (node.kind === 'var') return { type: 'define-var', name: node.name, body };
+    if (node.kind === 'call' && node.args.every((a) => a.kind === 'var')) {
+      return { type: 'define-func', name: node.name, params: node.args.map((a) => a.name), body };
+    }
+    if (node.kind === 'call') throw new Error(L('Parametrii funcției trebuie să fie nume simple, ex. f(x)', 'Function parameters must be simple names, e.g. f(x)'));
+    return null;
+  }
+
   function parseLine(src) {
     const tokens = tokenize(src.trim());
     const parser = parseWith(tokens);
     const node = parser.parseExpression();
-    if (parser.peek().type === 'assign') {
+    const t = parser.peek().type;
+    if (t === 'assign' || t === 'eq') {
       parser.next();
+      if (t === 'eq' && parser.peek().type === 'eof') return { type: 'eval', body: node };
       const body = parser.parseExpression();
       ensureEof(parser);
-      if (node.kind === 'var') return { type: 'define-var', name: node.name, body };
-      if (node.kind === 'call') {
-        const params = node.args.map((a) => {
-          if (a.kind !== 'var') throw new Error(L('Parametrii funcției trebuie să fie nume simple, ex. f(x)', 'Function parameters must be simple names, e.g. f(x)'));
-          return a.name;
-        });
-        return { type: 'define-func', name: node.name, params, body };
-      }
-      throw new Error(L('Pe partea stângă a lui := trebuie un nume sau o funcție, ex. x := 5 ori f(x) := x^2', 'Left side of := must be a name or function, e.g. x := 5 or f(x) := x^2'));
-    }
-    if (parser.peek().type === 'eq') {
-      parser.next();
-      if (parser.peek().type !== 'eof') {
-        throw new Error(L('Pentru a rezolva o ecuație folosește solve(expresie, variabilă, aproximație)', 'To solve an equation use solve(expression, variable, guess)'));
-      }
-      return { type: 'eval', body: node };
+      const def = toDefinition(node, body);
+      if (def) return def;
+      if (t === 'assign') throw new Error(L('Pe partea stângă a lui := trebuie un nume sau o funcție, ex. x := 5 ori f(x) := x^2', 'Left side of := must be a name or function, e.g. x := 5 or f(x) := x^2'));
+      const lhs = astToPlain(node), rhs = astToPlain(body);
+      throw new Error(L(
+        `Ecuația nu se rezolvă singură. Scrie: solve(${lhs} - (${rhs}), x, 1) — cu variabila necunoscută și o aproximație`,
+        `An equation is not solved automatically. Write: solve(${lhs} - (${rhs}), x, 1) — with the unknown variable and a guess`));
     }
     ensureEof(parser);
     return { type: 'eval', body: node };
@@ -1090,7 +1094,7 @@
         if (Object.prototype.hasOwnProperty.call(CONSTANTS, node.name)) return CONSTANTS[node.name];
         const unit = makeUnit(node.name);
         if (unit) return unit;
-        throw new Error(L(`Nume nedefinit: „${node.name}” — definește-l mai sus cu := ori verifică unitatea`, `Undefined name: "${node.name}" — define it above with := or check the unit`));
+        throw Object.assign(new Error(L(`Nume nedefinit: „${node.name}” — definește-l mai sus, ex. ${node.name} := 5`, `Undefined name: "${node.name}" — define it above, e.g. ${node.name} := 5`)), { undefinedName: node.name });
       }
       case 'neg': return negate(evaluate(node.arg, env, local, stack));
       case 'fact': return factorial(unwrap(evaluate(node.arg, env, local, stack)));
@@ -1197,7 +1201,16 @@
   function evaluateDocument(regions, opts) {
     LOCALE = opts && opts.lang === 'en' ? 'en' : 'ro';
     const env = emptyEnv();
-    return regions.map((region) => {
+    const definedAt = new Map(); // nume -> indexul regiunii care îl definește (pentru mesaje mai clare)
+    regions.forEach((region, i) => {
+      if (region.type !== 'math') return;
+      try {
+        const p = parseLine((region.content || '').trim());
+        if (p.type !== 'eval' && !definedAt.has(p.name)) definedAt.set(p.name, i);
+      } catch (_) { /* eroarea apare la evaluare */ }
+    });
+    const failed = new Set();
+    return regions.map((region, i) => {
       try {
         if (region.type === 'plot') {
           // graficul nu definește variabile; erorile de sintaxă apar la randare
@@ -1205,7 +1218,15 @@
         }
         return applyRegion(env, region);
       } catch (e) {
-        return { status: 'error', value: null, message: e.message || String(e) };
+        let message = e.message || String(e);
+        const name = e.undefinedName;
+        if (name && failed.has(name)) {
+          message = L(`„${name}” nu are valoare: definiția lui de mai sus are o eroare — corecteaz-o întâi`, `"${name}" has no value: its definition above has an error — fix that first`);
+        } else if (name && definedAt.get(name) > i) {
+          message = L(`„${name}” este definit mai jos — mută definiția deasupra acestei linii`, `"${name}" is defined further down — move its definition above this line`);
+        }
+        for (const [n, idx] of definedAt) if (idx === i) failed.add(n);
+        return { status: 'error', value: null, message };
       }
     });
   }

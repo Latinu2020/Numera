@@ -1,0 +1,42 @@
+name: Build installer
+
+# Testează la fiecare push/PR; la publicarea unui Release construiește installer-ul și îl atașează.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write # necesar pentru a atașa fișierul la Release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build installer
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        run: npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false" # fără semnare digitală
+      - name: Upload to Release
+        if: github.event_name == 'release'
+        shell: bash
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/Numera-Setup-*.exe --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Keep as workflow artifact (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Numera-Setup
+          path: dist/Numera-Setup-*.exe

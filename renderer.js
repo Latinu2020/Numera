@@ -99,7 +99,6 @@
   try {
     const savedLang = localStorage.getItem(LANG_KEY);
     if (savedLang === 'en' || savedLang === 'ro') lang = savedLang;
-    else if ((navigator.language || '').toLowerCase().startsWith('en')) lang = 'en';
   } catch (_) { /* ignore */ }
 
   const t = (key) => {
@@ -151,7 +150,7 @@
     if (lang === 'en') {
       return `<h2>Quick syntax</h2><div class="help-cols"><div>
       <h3>Definitions & evaluation</h3><ul>
-      <li><code>x := 5</code> variable &nbsp;•&nbsp; <code>f(x) := x^2 + 2·x</code> function</li>
+      <li><code>x := 5</code> or <code>x = 5</code> variable &nbsp;•&nbsp; <code>f(x) := x^2 + 2·x</code> function &nbsp;•&nbsp; <code>x =</code> show value</li>
       <li><code>x + 1</code> evaluates live; result at right. Trailing <code>=</code> also works</li>
       <li>Order matters: definitions above are visible below</li></ul>
       <h3>Operators</h3><ul>
@@ -175,7 +174,7 @@
     }
     return `<h2>Sintaxă rapidă</h2><div class="help-cols"><div>
     <h3>Definiții și evaluare</h3><ul>
-    <li><code>x := 5</code> variabilă &nbsp;•&nbsp; <code>f(x) := x^2 + 2·x</code> funcție</li>
+    <li><code>x := 5</code> sau <code>x = 5</code> variabilă &nbsp;•&nbsp; <code>f(x) := x^2 + 2·x</code> funcție &nbsp;•&nbsp; <code>x =</code> afișează valoarea</li>
     <li><code>x + 1</code> se evaluează live; rezultatul în dreapta. Merge și <code>=</code> final</li>
     <li>Ordinea contează: definițiile de mai sus sunt vizibile mai jos</li></ul>
     <h3>Operatori</h3><ul>
