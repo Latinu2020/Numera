@@ -1,6 +1,6 @@
 {
   "name": "aplicatie-numerica",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Aplicație numerică desktop tip Mathcad (RO/EN) — ecuații live, unități, grafice, solve, import/export CSV și Excel (.xlsx), format propriu .ncalc",
   "main": "main.cjs",
   "scripts": {
