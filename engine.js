@@ -304,15 +304,15 @@
     h: [3600, { T: 1 }, 'h'], day: [86400, { T: 1 }, 'day'],
     kg: [1, { M: 1 }, 'kg'], g: [0.001, { M: 1 }, 'g'], lb: [0.45359237, { M: 1 }, 'lb'],
     oz: [0.028349523, { M: 1 }, 'oz'], tonne: [1000, { M: 1 }, 't'], t: [1000, { M: 1 }, 't'],
-    N: [1, { M: 1, L: 1, T: -2 }, 'N'], kN: [1000, { M: 1, L: 1, T: -2 }, 'kN'],
+    N: [1, { M: 1, L: 1, T: -2 }, 'N'], kN: [1000, { M: 1, L: 1, T: -2 }, 'kN'], MN: [1e6, { M: 1, L: 1, T: -2 }, 'MN'], daN: [10, { M: 1, L: 1, T: -2 }, 'daN'],
     lbf: [4.448221615, { M: 1, L: 1, T: -2 }, 'lbf'],
     Pa: [1, { M: 1, L: -1, T: -2 }, 'Pa'], kPa: [1000, { M: 1, L: -1, T: -2 }, 'kPa'],
-    MPa: [1e6, { M: 1, L: -1, T: -2 }, 'MPa'], bar: [1e5, { M: 1, L: -1, T: -2 }, 'bar'],
+    MPa: [1e6, { M: 1, L: -1, T: -2 }, 'MPa'], GPa: [1e9, { M: 1, L: -1, T: -2 }, 'GPa'], bar: [1e5, { M: 1, L: -1, T: -2 }, 'bar'],
     psi: [6894.757, { M: 1, L: -1, T: -2 }, 'psi'], atm: [101325, { M: 1, L: -1, T: -2 }, 'atm'],
-    J: [1, { M: 1, L: 2, T: -2 }, 'J'], kJ: [1000, { M: 1, L: 2, T: -2 }, 'kJ'],
+    J: [1, { M: 1, L: 2, T: -2 }, 'J'], kJ: [1000, { M: 1, L: 2, T: -2 }, 'kJ'], MJ: [1e6, { M: 1, L: 2, T: -2 }, 'MJ'],
     cal: [4.184, { M: 1, L: 2, T: -2 }, 'cal'], kcal: [4184, { M: 1, L: 2, T: -2 }, 'kcal'],
     kWh: [3.6e6, { M: 1, L: 2, T: -2 }, 'kWh'],
-    W: [1, { M: 1, L: 2, T: -3 }, 'W'], kW: [1000, { M: 1, L: 2, T: -3 }, 'kW'],
+    W: [1, { M: 1, L: 2, T: -3 }, 'W'], kW: [1000, { M: 1, L: 2, T: -3 }, 'kW'], MW: [1e6, { M: 1, L: 2, T: -3 }, 'MW'],
     hp: [745.699872, { M: 1, L: 2, T: -3 }, 'hp'],
     Hz: [1, { T: -1 }, 'Hz'], kHz: [1000, { T: -1 }, 'kHz'], MHz: [1e6, { T: -1 }, 'MHz'],
     L: [0.001, { L: 3 }, 'L'], mL: [1e-6, { L: 3 }, 'mL'], gal: [0.003785411784, { L: 3 }, 'gal'],
@@ -343,8 +343,14 @@
     }
     return out;
   }
+  // Dimensiuni cu nume SI propriu: afișate ca N, Pa, J, W în loc de kg·m/s^-2 etc.
+  const NAMED_DIMS = [
+    ['N', { M: 1, L: 1, T: -2 }], ['Pa', { M: 1, L: -1, T: -2 }],
+    ['J', { M: 1, L: 2, T: -2 }], ['W', { M: 1, L: 2, T: -3 }],
+  ];
   function dimsLabel(dims) {
     if (dimsIsZero(dims)) return '';
+    for (const [name, d] of NAMED_DIMS) if (dimsEqual(dims, d)) return name;
     const num = [], den = [];
     for (const [key, sym] of DIM_ORDER) {
       const e = dims[key] || 0;
@@ -379,9 +385,56 @@
     return v;
   }
 
+  // Simplifică o etichetă compusă: „kN/m·m” -> „kN”. Citire stânga→dreapta:
+  // „/” inversează doar următorul factor (sau grup în paranteze), „·” nu.
+  // Returnează null dacă nu poate fi citită sau rămân >2 unități distincte
+  // (atunci apelantul trece la unitatea SI de bază, mai clară).
+  function simplifyLabel(label) {
+    let i = 0;
+    const exps = new Map();
+    function readSeq(outerSign) {
+      let sign = outerSign;
+      while (i < label.length && label[i] !== ')') {
+        if (label[i] === '(') {
+          i++;
+          readSeq(sign);
+          if (label[i] !== ')') throw new Error('bad');
+          i++;
+        } else {
+          const m = /^([^\s·/()^\d.\-]+)(\^(-?[\d.]+))?/.exec(label.slice(i));
+          if (!m) throw new Error('bad');
+          const atom = m[1];
+          const e = m[3] === undefined ? 1 : Number(m[3]);
+          exps.set(atom, (exps.get(atom) || 0) + sign * e);
+          i += m[0].length;
+        }
+        if (label[i] === '·') { sign = outerSign; i++; }
+        else if (label[i] === '/') { sign = -outerSign; i++; }
+        else sign = outerSign;
+      }
+    }
+    try { readSeq(1); } catch (_) { return null; }
+    if (i !== label.length) return null;
+    const pos = [], neg = [];
+    for (const [tok, e] of exps) {
+      if (Math.abs(e) < 1e-12) continue;
+      const txt = Math.abs(e) === 1 ? tok : `${tok}^${trimExp(Math.abs(e))}`;
+      (e > 0 ? pos : neg).push(txt);
+    }
+    if (pos.length + neg.length > 2) return null;
+    return (pos.join('·') || '1') + (neg.length ? '/' + (neg.length > 1 ? `(${neg.join('·')})` : neg[0]) : '');
+  }
+
   function quantityResult(si, dims, label, factor) {
     if (dimsIsZero(dims)) return checkNum(si);
-    return { quantity: true, si: checkNum(si), dims, label: label || dimsLabel(dims), factor: factor || 1 };
+    let lab = label || dimsLabel(dims);
+    let fac = factor || 1;
+    if (/[·/()]/.test(lab)) {
+      const simple = simplifyLabel(lab);
+      if (simple === null) { lab = dimsLabel(dims); fac = 1; } // etichetă prea încâlcită -> unitate SI
+      else lab = simple;
+    }
+    return { quantity: true, si: checkNum(si), dims, label: lab, factor: fac };
   }
 
   function combineLabels(la, lb, op, dims) {
@@ -389,6 +442,7 @@
       if (!la) return lb || dimsLabel(dims);
       if (!lb || lb === '1') return la;
       if (la === '1') return lb;
+      if (la === lb) return dimsLabel(dims); // m·m -> m^2
       return `${la}·${lb}`;
     }
     if (!la) return dimsLabel(dims);
@@ -611,6 +665,11 @@
     throw new Error(L(`Operator nesuportat: ${op}`, `Unsupported operator: ${op}`));
   }
 
+  // Toleranță relativă 1e-12: 0.1+0.2 == 0.3 trebuie să fie adevărat.
+  function nearlyEqual(x, y) {
+    return x === y || Math.abs(x - y) <= 1e-12 * Math.max(Math.abs(x), Math.abs(y));
+  }
+
   function applyCmp(op, a0, b0) {
     const a = unwrap(a0), b = unwrap(b0);
     if (isQuantity(a) || isQuantity(b)) {
@@ -625,8 +684,8 @@
       case '>': return va > vb ? 1 : 0;
       case '<=': return va <= vb ? 1 : 0;
       case '>=': return va >= vb ? 1 : 0;
-      case '==': return va === vb ? 1 : 0;
-      case '!=': return va !== vb ? 1 : 0;
+      case '==': return nearlyEqual(va, vb) ? 1 : 0;
+      case '!=': return nearlyEqual(va, vb) ? 0 : 1;
       default: throw new Error(`Op comparator necunoscut: ${op}`);
     }
   }

@@ -76,3 +76,17 @@ approx(demo[5].value, Math.PI * 6.25 * 10);
 
 console.log('test-engine: toate testele au trecut ✔');
 console.log('Exemplu formatat:', formatValue(demo[5].value));
+
+// --- unități: afișare curată, GPa, toleranță la egalitate ---
+{
+  const fmt = (c) => { const r = run(c); const o = r[r.length - 1]; assert.strictEqual(o.status, 'ok', JSON.stringify(o)); return formatValue(o.value); };
+  assert.strictEqual(fmt(['2 m * 3 m']), '6 m^2');
+  assert.strictEqual(fmt(['q := 10 kN/m', 'L := 5 m', 'q*L']), '50 kN');
+  assert.strictEqual(fmt(['F := 10 kN', 'L := 3 m', 'F*L']), '30 kN·m');
+  // săgeata grinzii simplu rezemate: 5qL^4/(384EI) = 4.635 mm
+  const w = val(['E := 210 GPa', 'I := 8360 cm^4', 'L := 5 m', 'q := 10 kN/m', '5*q*L^4/(384*E*I)'], 4);
+  approx(w.si, 0.004635464134, 1e-9);
+  assert.strictEqual(w.label, 'm');
+  assert.strictEqual(val(['x := 0.1+0.2', 'x==0.3'], 1), 1);
+  assert.strictEqual(val(['1 == 2']), 0);
+}

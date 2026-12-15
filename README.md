@@ -37,7 +37,7 @@ automat și în fișierul salvat.
 
 Tab **Date**:
 
-- **Import CSV / Excel** — deschide `.csv`, `.tsv`, `.xlsx`, `.xls`.
+- **Import CSV / Excel** — deschide `.csv`, `.tsv`, `.xlsx` (formatul vechi `.xls` nu mai este suportat — salvează-l ca `.xlsx`).
   Creează pe foaie: un titlu, un **tabel** cu datele (antet + rânduri,
   vizualizare tip Excel) și **variabile coloană** pentru coloanele numerice
   (ex. `Fortă := [1.5;2.5;…]`), plus o matrice cu toate coloanele numerice.
@@ -76,11 +76,12 @@ la editarea liniară (`x^2`, `a/b`).
 
 ## Structură
 
-- `main.cjs` — Electron: fereastră, dialoguri, citire/scriere `.ncalc`, CSV, `.xlsx` (SheetJS)
+- `main.cjs` — Electron: fereastră, dialoguri, citire/scriere `.ncalc`, CSV, `.xlsx` (via `xlsxio.cjs`)
 - `preload.cjs` — punte sigură între procese
 - `index.html` / `styles.css` — interfața (panglică cu taburi, pagină, tabele, grafice)
 - `renderer.js` — UI bilingv, regiuni, randare matematică, plot SVG, import/export date
 - `engine.js` — parser/evaluator: variabile, funcții, matrice, unități, solve, integrale/derivate numerice, plot-data, erori RO/EN
+- `xlsxio.cjs` — citire/scriere `.xlsx` (read-excel-file / write-excel-file)
 - `dataio.js` — CSV pur (parsare/scriere), normalizare dataset, nume sigure
 - `test-engine.cjs`, `test-features.cjs`, `test-dataio.cjs` — teste automate
 
