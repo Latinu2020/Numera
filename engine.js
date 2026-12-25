@@ -1503,9 +1503,14 @@
   }
 
   // ---------- Formatare ----------
-  function formatNumber(v) {
+  function formatNumber(v, decimals) {
     if (Object.is(v, -0)) v = 0;
     const abs = Math.abs(v);
+    if (Number.isInteger(decimals) && abs < 1e15) {
+      const fixed = v.toFixed(decimals);
+      // o valoare nenulă nu se afișează niciodată ca „0.00”
+      if (v === 0 || Number(fixed) !== 0) return fixed;
+    }
     if (abs !== 0 && (abs < 1e-9 || abs >= 1e15)) {
       return v.toExponential(6).replace(/(\.\d*?)0+e/, '$1e').replace(/\.e/, 'e');
     }

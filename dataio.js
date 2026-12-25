@@ -194,8 +194,16 @@
     return regions;
   }
 
+  // Antetul și setările documentului, curățate (vin din fișier, deci nu le credem pe cuvânt).
+  function normalizeDoc(raw) {
+    const d = raw || {};
+    const text = (v) => String(v == null ? '' : v).slice(0, 200);
+    const decimals = Number.isInteger(d.decimals) && d.decimals >= 0 && d.decimals <= 10 ? d.decimals : null;
+    return { title: text(d.title), project: text(d.project), author: text(d.author), date: text(d.date), decimals };
+  }
+
   const api = {
-    parseCSVText, aoaToCsv, parseNumberCell, normalizeDataset,
+    normalizeDoc, parseCSVText, aoaToCsv, parseNumberCell, normalizeDataset,
     sanitizeIdentifier, sanitizeSheetName, datasetToRegions,
   };
   global.DataIO = api;

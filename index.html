@@ -38,6 +38,7 @@
         <button class="tool" id="btnOpen"><span class="tool-icon">▤</span><span data-i18n="open">Deschide .ncalc</span></button>
         <button class="tool" id="btnSave" title="Ctrl+S"><span class="tool-icon">💾</span><span data-i18n="save">Salvează</span></button>
         <button class="tool" id="btnSaveAs" title="Ctrl+Shift+S"><span data-i18n="saveAs">Salvează ca…</span></button>
+        <button class="tool" id="btnPdf" title="Ctrl+P"><span class="tool-icon">⎙</span><span data-i18n="exportPdf">Export PDF</span></button>
       </div>
       <div class="tool-sep"></div>
       <div class="tool-group">
@@ -134,6 +135,14 @@
         <span class="zoom-label" id="zoomLabel">100%</span>
         <button class="tool sym" id="btnZoomIn" title="Zoom +">+</button>
         <button class="tool" id="btnZoomReset" data-i18n="zoomReset">100%</button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <label class="panel-label" for="decimals" data-i18n="decimals">Zecimale:</label>
+        <select id="decimals" class="tool">
+          <option value="" data-i18n="decimalsAuto">Auto</option>
+          <option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option>
+        </select>
       </div>
       <div class="tool-sep"></div>
       <div class="tool-group">

@@ -67,3 +67,15 @@ assert.deepStrictEqual(bad, []);
 const plot = E.evaluatePlotData(E.parsePlotSpec('plot(x, y)'), [{ type: 'math', content: 'x := [0 m; 2 m]' }, { type: 'math', content: 'y := to(x, cm)' }]);
 assert.deepStrictEqual([plot.xs, plot.series[0].ys, plot.series[0].label], [[0, 2], [0, 200], 'y [cm]']);
 console.log('test-units: toate testele au trecut ✔');
+
+// ---- etapa 3: zecimale și antet de document ----
+const f = E.formatNumber;
+assert.deepStrictEqual(
+  [f(Math.PI), f(Math.PI, 2), f(2, 3), f(-0.5, 0), f(0, 2), f(0.0001234, 2), f(1e20, 2), f(-0.001, 2)],
+  ['3.141592654', '3.14', '2.000', '-1', '0.00', '0.0001234', '1e+20', '-0.001']
+);
+const { normalizeDoc } = require('./dataio.js');
+assert.deepStrictEqual(normalizeDoc(undefined), { title: '', project: '', author: '', date: '', decimals: null });
+assert.deepStrictEqual(normalizeDoc({ title: 'Grindă', author: 5, decimals: 99, x: 1 }), { title: 'Grindă', project: '', author: '5', date: '', decimals: null });
+assert.strictEqual(normalizeDoc({ decimals: 3 }).decimals, 3);
+console.log('test-units (zecimale și antet): ok ✔');

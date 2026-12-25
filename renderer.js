@@ -18,6 +18,8 @@
     ro: {
       appName: 'Aplicație Numerică', docUnsaved: 'foaie de calcul — nesalvată', docNew: 'foaie nouă',
       tabFile: 'Fișier', tabMath: 'Matematică', tabUnits: 'Unități', tabPlot: 'Grafic', tabData: 'Date', tabView: 'Vizualizare',
+      exportPdf: 'Export PDF', decimals: 'Zecimale:', decimalsAuto: 'Auto',
+      docHeader: 'Antetul documentului', docTitleField: 'Titlul documentului', docProject: 'Proiect', docAuthor: 'Autor', docDate: 'Data',
       new: 'Nou', open: 'Deschide .ncalc', save: 'Salvează', saveAs: 'Salvează ca…', undo: 'Anulează', redo: 'Refă',
       confirmDiscard: 'Foaia are modificări nesalvate. Continui fără să le salvezi?', cancel: 'Renunță', proceed: 'Continuă fără salvare', sample: 'Exemplu', clearAll: 'Șterge tot',
       ownFormatNote: 'Format propriu: .ncalc',
@@ -58,6 +60,8 @@
     en: {
       appName: 'Numeric Application', docUnsaved: 'calculation sheet — unsaved', docNew: 'new sheet',
       tabFile: 'File', tabMath: 'Math', tabUnits: 'Units', tabPlot: 'Plot', tabData: 'Data', tabView: 'View',
+      exportPdf: 'Export PDF', decimals: 'Decimals:', decimalsAuto: 'Auto',
+      docHeader: 'Document header', docTitleField: 'Document title', docProject: 'Project', docAuthor: 'Author', docDate: 'Date',
       new: 'New', open: 'Open .ncalc', save: 'Save', saveAs: 'Save as…', undo: 'Undo', redo: 'Redo',
       confirmDiscard: 'The sheet has unsaved changes. Continue without saving them?', cancel: 'Cancel', proceed: 'Continue without saving', sample: 'Sample', clearAll: 'Clear all',
       ownFormatNote: 'Own format: .ncalc',
@@ -124,6 +128,8 @@
   const dataFileInput = document.getElementById('dataFileInput');
 
   let regions = [];
+  let doc = DataIO.normalizeDoc(); // antet și zecimale: parte din fișier
+  let printing = false;
   let filePath = null;
   let savedKey = null; // conținutul de la ultima salvare/deschidere
   let activeId = null;
@@ -175,7 +181,7 @@
       <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
       <li>File → own format <code>.ncalc</code>; Data tab → CSV / Excel import & export</li>
       <li>Functions: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
-      <h3>Editing</h3><ul><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo, redo • <code>Ctrl+S</code> save • <code>Ctrl+Shift+S</code> save as</li><li><code>Enter</code> new region • <code>↑/↓</code> navigate • <code>Backspace</code> on empty deletes • drag ⠿ reorders</li></ul>
+      <h3>Editing</h3><ul><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo, redo • <code>Ctrl+S</code> save • <code>Ctrl+Shift+S</code> save as • <code>Ctrl+P</code> export PDF</li><li><code>Enter</code> new region • <code>↑/↓</code> navigate • <code>Backspace</code> on empty deletes • drag ⠿ reorders</li></ul>
       </div></div>`;
     }
     return `<h2>Sintaxă rapidă</h2><div class="help-cols"><div>
@@ -200,7 +206,7 @@
     <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
     <li>Fișier → format propriu <code>.ncalc</code>; tabul Date → import/export CSV / Excel</li>
     <li>Funcții: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
-    <h3>Editare</h3><ul><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> anulează, refă • <code>Ctrl+S</code> salvează • <code>Ctrl+Shift+S</code> salvează ca</li><li><code>Enter</code> casetă nouă • <code>↑/↓</code> navigare • <code>Backspace</code> pe goală șterge • trage ⠿ reordonează</li></ul>
+    <h3>Editare</h3><ul><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> anulează, refă • <code>Ctrl+S</code> salvează • <code>Ctrl+Shift+S</code> salvează ca • <code>Ctrl+P</code> export PDF</li><li><code>Enter</code> casetă nouă • <code>↑/↓</code> navigare • <code>Backspace</code> pe goală șterge • trage ⠿ reordonează</li></ul>
     </div></div>`;
   }
 
@@ -287,6 +293,7 @@
         version: 2,
         lang,
         savedAt: new Date().toISOString(),
+        doc,
         regions: regions.map((r) =>
           r.type === 'table'
             ? { type: 'table', name: r.name || '', data: r.data || { headers: [], rows: [] } }
@@ -311,11 +318,11 @@
         content: String((r && r.content) ?? ''),
       };
     });
-    return { regions: loaded, lang: data.lang === 'en' ? 'en' : data.lang === 'ro' ? 'ro' : null };
+    return { regions: loaded, doc: DataIO.normalizeDoc(data.doc), lang: data.lang === 'en' ? 'en' : data.lang === 'ro' ? 'ro' : null };
   }
 
   function contentKey() {
-    return JSON.stringify(regions.map((r) => [r.type, r.content || '', r.name || '', r.data || null]));
+    return JSON.stringify([doc, regions.map((r) => [r.type, r.content || '', r.name || '', r.data || null])]);
   }
   function isDirty() { return contentKey() !== savedKey; }
   function markSaved(key) { savedKey = key === undefined ? contentKey() : key; }
@@ -331,20 +338,77 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const d = deserialize(raw);
-        if (d.regions.length) return d.regions;
+        if (d.regions.length) return d;
       }
     } catch (_) { /* ignore */ }
     return null;
   }
 
+  const snapshot = () => JSON.stringify({ regions, filePath, doc });
+
+  /* ================= Antet document ================= */
+  const headerEl = document.createElement('div');
+  headerEl.className = 'doc-header';
+  const headerFields = ['title', 'project', 'author', 'date'].map((key) => {
+    const input = document.createElement('input');
+    input.className = `doc-field doc-${key}`;
+    input.maxLength = 200;
+    input.addEventListener('input', () => {
+      // antetul nu influențează calculele: fără randare, ca să nu se piardă cursorul
+      doc[key] = input.value;
+      history.record(snapshot(), `doc:${key}`, Date.now());
+      updateDocTitle();
+      autosave();
+    });
+    headerEl.appendChild(input);
+    return { key, input };
+  });
+  function renderHeader() {
+    const labels = { title: 'docTitleField', project: 'docProject', author: 'docAuthor', date: 'docDate' };
+    headerEl.setAttribute('aria-label', t('docHeader'));
+    for (const { key, input } of headerFields) {
+      input.value = doc[key];
+      input.placeholder = t(labels[key]);
+      input.setAttribute('aria-label', t(labels[key]));
+      input.classList.toggle('empty', !doc[key]);
+    }
+    headerEl.classList.toggle('empty', headerFields.every(({ key }) => !doc[key]));
+    document.getElementById('decimals').value = doc.decimals === null ? '' : String(doc.decimals);
+    page.appendChild(headerEl);
+  }
+
+  /* ================= Export PDF ================= */
+  async function exportPdf() {
+    const api = window.calcAPI;
+    printing = true;
+    render();
+    let done = null, failure = null;
+    try {
+      if (!api || !api.exportPdf) { window.print(); return; }
+      const res = await api.exportPdf({
+        title: doc.title,
+        defaultName: (doc.title || basename(filePath || t('defaultFile')).replace(/\.[^.]+$/, '')).replace(/[\\/:*?"<>|]/g, '_') + '.pdf',
+      });
+      done = res && res.path;
+    } catch (e) {
+      failure = `${t('exportFailed')}: ${e.message || e}`;
+    } finally {
+      printing = false;
+      render();
+    }
+    // după render(), care altfel ar suprascrie mesajul
+    if (done) setStatus(t('exported')(done), false);
+    if (failure) setStatus(failure, true);
+  }
+
   /* ================= Undo / Redo ================= */
   function timeTravel(direction) {
     clearTimeout(recalcTimer);
-    history.record(JSON.stringify({ regions, filePath }), typingTag, Date.now());
+    history.record(snapshot(), typingTag, Date.now());
     typingTag = null;
     const state = history[direction]();
     if (state === null) { render(); return; }
-    ({ regions, filePath } = JSON.parse(state));
+    ({ regions, filePath, doc } = JSON.parse(state));
     if (!regions.some((r) => r.id === activeId)) activeId = null;
     render();
     if (activeId) focusRegion(activeId, true);
@@ -454,13 +518,14 @@
     }
     const v = result.value;
     const unit = (isQuantity(v) || v.dims) && displayUnit(v) ? `<span class="unit">${escapeHTML(displayUnit(v))}</span>` : '';
-    if (isQuantity(v)) return `<span class="eq">=</span>${escapeHTML(formatNumber(displayNumber(v, v.si)))}${unit}`;
+    const shown = (x) => formatNumber(x, doc.decimals);
+    if (isQuantity(v)) return `<span class="eq">=</span>${escapeHTML(shown(displayNumber(v, v.si)))}${unit}`;
     if (isMatrix(v)) {
-      const num = (x) => formatNumber(v.dims ? displayNumber(v, x) : x);
+      const num = (x) => shown(v.dims ? displayNumber(v, x) : x);
       const rows = v.rows.map((row) => '<tr>' + row.map((x) => `<td>${escapeHTML(num(x))}</td>`).join('') + '</tr>').join('');
       return `<span class="eq">=</span><span class="mat-wrap"><span class="mat-bracket-l">[</span><table class="matrix-table">${rows}</table><span class="mat-bracket-r">]</span></span>${unit}`;
     }
-    return `<span class="eq">=</span>${escapeHTML(formatValue(v))}`;
+    return `<span class="eq">=</span>${escapeHTML(typeof v === 'number' ? shown(v) : formatValue(v))}`;
   }
 
   /* ================= Grafic SVG ================= */
@@ -652,6 +717,7 @@
     const results = evaluateDocument(regions, { lang });
     page.innerHTML = '';
     let errorCount = 0;
+    renderHeader();
     const defined = new Set(); // variabilele de mai sus au prioritate față de unități
 
     if (!regions.length) {
@@ -689,7 +755,7 @@
       const main = document.createElement('div');
       main.className = 'region-main';
 
-      const isFocused = region.id === activeId;
+      const isFocused = !printing && region.id === activeId;
       const prettyHTML = region.type === 'math' && !isFocused && region.content.trim()
         ? prettyLineHTML(region.content, defined)
         : null;
@@ -710,6 +776,14 @@
           focusRegion(region.id, true);
         });
         main.appendChild(pretty);
+      } else if (printing && region.type !== 'table') {
+        // la tipărire textul trebuie să treacă pe rândul următor; specificația graficului nu se tipărește
+        if (region.type !== 'plot') {
+          const text = document.createElement('div');
+          text.className = 'region-print';
+          text.textContent = region.content;
+          main.appendChild(text);
+        }
       } else if (region.type !== 'table') {
         input = document.createElement('input');
         input.type = 'text';
@@ -787,7 +861,7 @@
       statusChip.classList.remove('error');
     }
 
-    history.record(JSON.stringify({ regions, filePath }), typingTag, Date.now());
+    history.record(snapshot(), typingTag, Date.now());
     typingTag = null;
     updateDocTitle();
     if (errorCount) statusChip.classList.add('error');
@@ -1067,6 +1141,7 @@
 
   function applyLoaded(data, pathLabel) {
     regions = data.regions;
+    doc = data.doc;
     filePath = pathLabel;
     if (data.lang && data.lang !== lang) {
       lang = data.lang;
@@ -1120,6 +1195,7 @@
   async function replaceSheet(next, message) {
     if (!(await confirmDiscard())) return;
     regions = next();
+    doc = DataIO.normalizeDoc();
     filePath = null;
     activeId = regions.length === 1 ? regions[0].id : null;
     markSaved();
@@ -1133,6 +1209,11 @@
   document.getElementById('btnOpen').addEventListener('click', doOpen);
   document.getElementById('btnSave').addEventListener('click', () => doSave(false));
   document.getElementById('btnSaveAs').addEventListener('click', () => doSave(true));
+  document.getElementById('btnPdf').addEventListener('click', exportPdf);
+  document.getElementById('decimals').addEventListener('change', (e) => {
+    doc.decimals = e.target.value === '' ? null : Number(e.target.value);
+    render();
+  });
   document.getElementById('btnUndo').addEventListener('click', () => timeTravel('undo'));
   document.getElementById('btnRedo').addEventListener('click', () => timeTravel('redo'));
   document.getElementById('btnAddMath').addEventListener('click', () => addRegion(mathRegion('')));
@@ -1173,7 +1254,10 @@
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || confirmDlg.open) return;
     const key = e.key.toLowerCase();
-    if (key === 's') {
+    if (key === 'p') {
+      e.preventDefault();
+      exportPdf();
+    } else if (key === 's') {
       e.preventDefault();
       doSave(e.shiftKey);
     } else if (key === 'z' || key === 'y') {
@@ -1191,7 +1275,8 @@
   /* ================= Pornire ================= */
   applyI18n();
   const restored = loadAutosave();
-  regions = restored || sampleRegions();
+  regions = restored ? restored.regions : sampleRegions();
+  if (restored) doc = restored.doc;
   if (restored) {
     try { ({ filePath = null, savedKey = null } = JSON.parse(localStorage.getItem(META_KEY)) || {}); } catch (_) { /* fără meta: tratăm ca nesalvată */ }
   } else markSaved();

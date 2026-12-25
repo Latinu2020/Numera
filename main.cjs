@@ -13,7 +13,7 @@ const chosenPaths = new Set();
 // Scriere atomică: o întrerupere nu lasă foaia pe jumătate scrisă.
 async function writeAtomic(filePath, content) {
   const tmp = `${filePath}.tmp`;
-  await fs.promises.writeFile(tmp, content, 'utf8');
+  await fs.promises.writeFile(tmp, content, 'utf8'); // pentru Buffer (PDF) codarea e ignorată
   await fs.promises.rename(tmp, filePath);
 }
 
@@ -24,7 +24,7 @@ function createWindow() {
     minWidth: 980,
     minHeight: 640,
     title: 'Numera',
-    backgroundColor: '#c9d3df',
+    backgroundColor: '#ffffff', // culoarea ferestrei apare în marginile PDF-ului
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -123,6 +123,28 @@ ipcMain.handle('data:export', async (_event, payload) => {
   }
   await writeXlsx(filePath, payload.sheets);
   return { path: filePath };
+});
+
+// ----- Export PDF (A4, cu titlul și numărul paginii în subsol) -----
+const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+ipcMain.handle('pdf:export', async (event, payload) => {
+  const result = await dialog.showSaveDialog({
+    title: lang === 'en' ? 'Export PDF' : 'Exportă PDF',
+    defaultPath: payload.defaultName || 'foaie.pdf',
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (result.canceled || !result.filePath) return null;
+  const pdf = await event.sender.printToPDF({
+    pageSize: 'A4',
+    printBackground: true,
+    displayHeaderFooter: true,
+    headerTemplate: '<span></span>',
+    footerTemplate: `<div style="width:100%;font-size:8px;padding:0 15mm;display:flex;justify-content:space-between"><span>${escapeHtml(payload.title || '')}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`,
+    margins: { top: 0.6, bottom: 0.7, left: 0.6, right: 0.6 }, // inch
+  });
+  await writeAtomic(result.filePath, pdf);
+  return { path: result.filePath };
 });
 
 app.whenReady().then(() => {

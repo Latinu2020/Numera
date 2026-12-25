@@ -470,3 +470,28 @@ body {
 .confirm p { margin: 0 0 16px; }
 .confirm form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .confirm p { width: 100%; }
+
+/* ================= Antet document ================= */
+.doc-header { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px 14px; margin-bottom: 18px; padding-bottom: 10px; border-bottom: 2px solid var(--navy-800); }
+.doc-field { border: none; border-bottom: 1px dashed transparent; background: transparent; font: inherit; font-size: 13px; color: var(--ink); padding: 2px; min-width: 0; }
+.doc-field:hover, .doc-field:focus { border-bottom-color: #9dc3e6; }
+.doc-title { grid-column: 1 / -1; font-size: 22px; font-weight: 650; color: var(--navy-800); }
+#decimals { min-width: 70px; }
+
+/* ================= Tipărire / PDF ================= */
+.region-print { font-family: "Segoe UI", system-ui, sans-serif; font-size: 15px; font-weight: 650; color: var(--navy-800); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media print {
+  html, body { height: auto; }
+  html, body { background: #fff; }
+  body { display: block; overflow: visible; }
+  .ribbon, .statusbar, .page-hint, .region-tools, .region .drag, .empty-note, dialog, .defined-tag { display: none !important; }
+  .workspace { overflow: visible; padding: 0; }
+  .page { zoom: 1 !important; max-width: none; min-height: 0; margin: 0; padding: 0; box-shadow: none; background: #fff; }
+  .page::before, .page::after { display: none; }
+  .region, .region.active, .region.has-error { box-shadow: none; background: none; border-color: transparent; break-inside: avoid; }
+  .region.table-region { break-inside: auto; }
+  .data-table-scroll { max-height: none; overflow: visible; }
+  .data-table th { position: static; }
+  .doc-header.empty, .doc-field.empty { display: none; }
+}

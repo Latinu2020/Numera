@@ -72,6 +72,7 @@ Tab **Date**:
 - **Statistici**: `mean`, `median`, `stdev`, `var`, `sort`, `corr`, `min`, `max`, `sum`.
 - **Funcții matematice**: `sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round` + constante `π/pi`, `e`, `tau`.
 - **Siguranța foii**: Anulează/Refă (`Ctrl+Z` / `Ctrl+Y`), Salvează (`Ctrl+S`) și Salvează ca (`Ctrl+Shift+S`), confirmare înainte de a înlocui o foaie nesalvată, avertisment la închidere.
+- **Documente**: antet (titlu, proiect, autor, dată), număr de zecimale pentru rezultate, export **PDF** A4 cu titlu și număr de pagină (`Ctrl+P`).
 - **Zoom** 60–160% (tab Vizualizare), ștergere/navigare cu tastatura ca în Mathcad.
 
 Randarea expresiilor (nefocalizat) arată exponenți sus (`r²`), fracții
