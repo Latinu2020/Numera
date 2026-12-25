@@ -27,7 +27,12 @@
       if (src.startsWith('<=', i) || src.startsWith('>=', i) || src.startsWith('==', i) || src.startsWith('!=', i)) {
         push('op', src.slice(i, i + 2)); i += 2; continue;
       }
-      if (ch === '°') { push('ident', 'deg'); i++; continue; }
+      if (ch === '°') {
+        const temp = /[CF]/.test(src[i + 1] || '') ? src[i + 1] : '';
+        push('ident', 'deg' + temp);
+        i += temp ? 2 : 1;
+        continue;
+      }
       if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(src[i + 1] || ''))) {
         let j = i;
         while (/[0-9]/.test(src[j] || '')) j++;
@@ -149,7 +154,18 @@
     return left;
   };
 
+  // „20 °C” e o temperatură absolută (scală cu origine decalată), nu 20 × o unitate.
+  Parser.prototype.startsTemp = function (n) {
+    const t = this.peekAt(n || 0);
+    return !!t && t.type === 'ident' && Object.prototype.hasOwnProperty.call(TEMPS, t.text) && !this.shadow.has(t.text);
+  };
+
   Parser.prototype.parseUnary = function () {
+    if (this.isOp('-') && this.peekAt(1).type === 'num' && this.startsTemp(2)) {
+      this.next();
+      const value = -this.next().value;
+      return { kind: 'temp', value, unit: this.next().text };
+    }
     if (this.isOp('-')) { this.next(); return { kind: 'neg', arg: this.parseUnary() }; }
     if (this.isOp('+')) { this.next(); return this.parseUnary(); }
     return this.parsePower();
@@ -157,6 +173,7 @@
 
   Parser.prototype.parsePower = function () {
     let base = this.parsePostfix();
+    if (base.kind === 'num' && this.startsTemp()) return { kind: 'temp', value: base.value, unit: this.next().text };
     if (base.kind === 'num' && this.startsUnit()) return { kind: 'bin', op: '*', left: base, right: this.parsePower() };
     if (this.isOp('^')) {
       this.next();
@@ -307,6 +324,8 @@
   }
 
   function toMatrix(v) {
+    // Plasă de siguranță: o operație care nu știe de unități dă eroare, nu le pierde.
+    if (isMatrix(v) && v.dims) throw new Error(L('Operația nu suportă încă matrice cu unități', 'This operation does not support matrices with units yet'));
     if (isMatrix(v)) return v.rows;
     if (isNum(v)) return [[v]];
     throw new Error(L('Se aștepta o valoare numerică', 'Expected a numeric value'));
@@ -344,6 +363,9 @@
   // 'A' ca unitate de curent doar dacă nu e definită variabila A (variabilele au prioritate)
   UNIT_DEFS.A = UNIT_DEFS.Aunit;
 
+  // [factor, decalaj, etichetă]: K = valoare · factor + decalaj. Valoarea internă rămâne în K.
+  const TEMPS = { degC: [1, 273.15, '°C'], degF: [5 / 9, 459.67 * 5 / 9, '°F'] };
+
   const DIM_ORDER = [['M', 'kg'], ['L', 'm'], ['T', 's'], ['I', 'A'], ['A', 'rad'], ['Θ', 'K']];
 
   function dimsIsZero(d) { return Object.values(d).every((v) => Math.abs(v) < 1e-12); }
@@ -379,6 +401,59 @@
     return (num.join('·') || '1') + (den.length ? '/' + den.join('·') : '');
   }
   function trimExp(e) { return Number.isInteger(e) ? String(e) : String(Math.round(e * 1000) / 1000); }
+
+  // O matrice cu unități are o singură unitate: {matrix, rows (în SI), dims, label, factor}.
+  const isUnitMatrix = (v) => isMatrix(v) && !!v.dims;
+  const hasUnit = (v) => isQuantity(v) || isUnitMatrix(v);
+  const dimsOf = (v) => (hasUnit(v) ? v.dims : {});
+  const plain = (v) => (isQuantity(v) ? v.si : isUnitMatrix(v) ? mat(v.rows) : v);
+  const unitOf = (v) => (hasUnit(v) ? { quantity: true, si: v.factor || 1, dims: v.dims, label: v.label, factor: v.factor || 1 } : 1);
+  // Pune unitatea u (o cantitate, sau 1 = adimensional) peste o valoare calculată în SI.
+  function attach(val, u) {
+    if (!isQuantity(u)) return val;
+    if (isNum(val)) return quantityResult(val, u.dims, u.label, u.factor);
+    return { matrix: true, rows: val.rows, dims: u.dims, label: u.label, factor: u.factor };
+  }
+  const displayNumber = (v, si) => (v.show ? (si - v.show[1]) / v.show[0] : si / (v.factor || 1));
+  const displayUnit = (v) => (v.show ? v.show[2] : v.label || '');
+
+  // Verifică dacă valorile au aceeași dimensiune (un 0 simplu e compatibil cu orice) și întoarce unitatea.
+  function commonUnit(values, what) {
+    const first = values.find(hasUnit);
+    if (!first) return 1;
+    for (const v of values) {
+      if (v !== 0 && !dimsEqual(dimsOf(v), first.dims)) {
+        throw new Error(L(`${what}: unități incompatibile (${dimsLabel(first.dims)} și ${dimsLabel(dimsOf(v)) || 'fără unitate'})`, `${what}: incompatible units (${dimsLabel(first.dims)} and ${dimsLabel(dimsOf(v)) || 'dimensionless'})`));
+      }
+    }
+    return unitOf(first);
+  }
+
+  // Matrice din valori scalare (numere sau cantități).
+  function packMatrix(rows) {
+    const flat = rows.flat();
+    const out = mat(rows.map((row) => row.map(plain)));
+    shape(out.rows);
+    const u = commonUnit(flat, L('Matrice', 'Matrix'));
+    if (!isQuantity(u)) return out;
+    const res = attach(out, u);
+    const show = flat.find(hasUnit).show;
+    if (show && flat.every((v) => v.show && v.show[2] === show[2])) res.show = show;
+    return res;
+  }
+
+  function unitMatrixBin(op, a, b) {
+    if (op === '+' || op === '-') {
+      if (!dimsEqual(dimsOf(a), dimsOf(b))) throw new Error(L(`Imposibil de adunat/scăzut unități diferite: ${dimsLabel(dimsOf(a)) || 'fără unitate'} vs ${dimsLabel(dimsOf(b)) || 'fără unitate'}`, `Cannot add/subtract different units: ${dimsLabel(dimsOf(a)) || 'dimensionless'} vs ${dimsLabel(dimsOf(b)) || 'dimensionless'}`));
+      return attach(applyBin(op, plain(a), plain(b)), unitOf(hasUnit(a) ? a : b));
+    }
+    if (op === '^' || op === '.^') {
+      if (hasUnit(b) || (hasUnit(a) && isMatrix(b))) throw new Error(L('Exponentul unei valori cu unitate trebuie să fie un număr', 'The exponent of a value with units must be a number'));
+      return attach(applyBin(op, plain(a), b), hasUnit(a) ? power(unitOf(a), b) : 1);
+    }
+    if (['*', '/', '.*', './'].includes(op)) return attach(applyBin(op, plain(a), plain(b)), applyBin(op.slice(-1), unitOf(a), unitOf(b)));
+    throw new Error(L(`Operator nesuportat: ${op}`, `Unsupported operator: ${op}`));
+  }
 
   function makeUnit(name) {
     const def = UNIT_DEFS[name];
@@ -602,12 +677,14 @@
 
   function negate(v) {
     if (isNum(v)) return -v;
-    if (isQuantity(v)) return { ...v, si: -v.si };
+    if (isQuantity(v)) return { ...v, si: -v.si, show: undefined };
+    if (isUnitMatrix(v)) return { ...v, rows: v.rows.map((r) => r.map((x) => -x)), show: undefined };
     return mat(toMatrix(v).map((row) => row.map((x) => -x)));
   }
 
   function applyBin(op, a0, b0) {
     let a = unwrap(a0), b = unwrap(b0);
+    if (isUnitMatrix(a) || isUnitMatrix(b) || (isQuantity(a) && isMatrix(b)) || (isMatrix(a) && isQuantity(b))) return unitMatrixBin(op, a, b);
 
     // Operații elementwise .*, ./, .^ (inclusiv matrice×matrice pe elemente)
     if (op === '.*' || op === './' || op === '.^') {
@@ -651,14 +728,8 @@
         const dims = dimsCombine(a.dims, b.dims, 1);
         return quantityResult(a.si * b.si, dims, combineLabels(a.label, b.label, '*', dims), (a.factor || 1) * (b.factor || 1));
       }
-      if (qa && !qb) {
-        if (isMatrix(b)) throw new Error(L('Matricele cu unități nu sunt suportate încă', 'Matrices with units are not supported yet'));
-        return quantityResult(a.si * b, a.dims, a.label, a.factor);
-      }
-      if (!qa && qb) {
-        if (isMatrix(a)) throw new Error(L('Matricele cu unități nu sunt suportate încă', 'Matrices with units are not supported yet'));
-        return quantityResult(b.si * a, b.dims, b.label, b.factor);
-      }
+      if (qa && !qb) return quantityResult(a.si * b, a.dims, a.label, a.factor);
+      if (!qa && qb) return quantityResult(b.si * a, b.dims, b.label, b.factor);
       if (isMatrix(a) && isMatrix(b)) return matMul(a, b);
       if (isMatrix(a)) return mat(toMatrix(a).map((r) => r.map((x) => checkNum(x * b))));
       if (isMatrix(b)) return mat(toMatrix(b).map((r) => r.map((x) => checkNum(x * a))));
@@ -733,6 +804,7 @@
 
   function scalarMap(v, fn, name) {
     v = unwrap(v);
+    if (isUnitMatrix(v)) return packMatrix(v.rows.map((row) => row.map((x) => scalarMap({ quantity: true, si: x, dims: v.dims, label: v.label, factor: v.factor, show: v.show }, fn, name))));
     if (isQuantity(v)) {
       if (name === 'abs') return { ...v, si: Math.abs(v.si) };
       if (name === 'sqrt') {
@@ -740,8 +812,8 @@
         return quantityResult(Math.sqrt(v.si), dims, dimsLabel(dims), 1);
       }
       if (ROUNDERS.has(name)) {
-        const f = v.factor || 1;
-        const si = fn(v.si / f) * f;
+        const [f, offset] = v.show || [v.factor || 1, 0];
+        const si = fn((v.si - offset) / f) * f + offset;
         return { ...v, si: checkNum(si) };
       }
       if (TRIG.has(name) && v.dims && v.dims.A && Object.keys(v.dims).length === 1) {
@@ -761,6 +833,7 @@
     return out;
   }
   function extreme(name, args) {
+    args = args.flatMap((a) => (isUnitMatrix(a) ? a.rows.flat().map((x) => attach(x, unitOf(a))) : [a]));
     if (!args.some(isQuantity)) return Math[name](...args.flatMap(flatten));
     const dims = args.map((a) => (isQuantity(a) ? a.dims : {}));
     if (!dims.every((d) => dimsEqual(d, dims[0]))) throw new Error(L(`${name}: unitățile nu sunt compatibile`, `${name}: incompatible units`));
@@ -907,9 +980,35 @@
     }
   }
 
+  // Funcții pe matrice cu unități: calculăm în SI și punem unitatea rezultatului.
+  function callUnitMatrix(name, args) {
+    const run = () => callBuiltin(name, args.map(plain));
+    const [a, b] = args;
+    if (['sum', 'mean', 'avg', 'median', 'stdev', 'desv', 'sort', 'norm', 'trace', 'diag', 'eigenvals', 'submatrix', 'transpose', 'trn'].includes(name)) return attach(run(), unitOf(a));
+    if (['length', 'rows', 'cols', 'rank', 'corr', 'eigenvecs'].includes(name)) return run();
+    if (name === 'var') return attach(run(), power(unitOf(a), 2));
+    if (name === 'dot' || name === 'cross') return attach(run(), applyBin('*', unitOf(a), unitOf(b)));
+    if (name === 'det') return attach(run(), power(unitOf(a), a.rows.length));
+    if (name === 'inv') return attach(run(), power(unitOf(a), -1));
+    if (name === 'lsolve') return attach(run(), applyBin('/', unitOf(b), unitOf(a)));
+    if (name === 'augment' || name === 'stack') {
+      if (!dimsEqual(dimsOf(a), dimsOf(b))) throw new Error(L(`${name}: matricele trebuie să aibă aceeași unitate`, `${name}: matrices must have the same units`));
+      return attach(run(), unitOf(hasUnit(a) ? a : b));
+    }
+    return undefined;
+  }
+
   function callBuiltin(name, args) {
     const need = (n) => { if (args.length !== n) throw new Error(L(`Funcția ${name} așteaptă ${n} argument(e)`, `Function ${name} expects ${n} argument(s)`)); };
     args = args.map(unwrap);
+    if (args.some(isUnitMatrix)) {
+      const res = callUnitMatrix(name, args);
+      if (res !== undefined) return res;
+    }
+    if (name === 'linspace' && args.length === 3 && args.slice(0, 2).some(isQuantity)) {
+      const u = commonUnit(args.slice(0, 2), name);
+      return attach(callBuiltin(name, [plain(args[0]), plain(args[1]), args[2]]), u);
+    }
     // suma/media/mediana unei singure cantități e cantitatea însăși
     if (['sum', 'mean', 'avg', 'median'].includes(name) && args.length === 1 && isQuantity(args[0])) return args[0];
     const mres = callMatrixFn(name, args);
@@ -921,8 +1020,9 @@
       need(2);
       const val = args[0], unit = args[1];
       if (!isQuantity(unit)) throw new Error(L('to(valoare, unitate): al doilea argument trebuie să fie o unitate, ex. to(x, km)', 'to(value, unit): the second argument must be a unit, e.g. to(x, km)'));
-      const vdims = isQuantity(val) ? val.dims : {};
+      const vdims = dimsOf(val);
       if (!dimsEqual(vdims, unit.dims)) throw new Error(L(`Conversie imposibilă: ${dimsLabel(vdims) || 'fără unitate'} în ${unit.label}`, `Impossible conversion: ${dimsLabel(vdims) || 'dimensionless'} to ${unit.label}`));
+      if (isUnitMatrix(val)) return { matrix: true, rows: val.rows, dims: unit.dims, label: unit.label, factor: unit.factor };
       const si = isQuantity(val) ? val.si : val;
       return { quantity: true, si: checkNum(si), dims: unit.dims, label: unit.label, factor: unit.factor };
     }
@@ -1011,67 +1111,88 @@
       if (node.args.length !== 4) throw new Error(L(`${name}(expresie, variabilă, de la, până la)`, `${name}(expression, variable, from, to)`));
       const varName = varArg(1);
       const a = numArg(2), b = numArg(3);
-      let acc = name === 'sumrange' ? 0 : 1;
+      let acc;
       let count = 0;
       for (let x = a; x <= b + 1e-9; x += 1) {
         const v = evaluate(node.args[0], env, localWith(varName, x), stack);
-        acc = name === 'sumrange' ? applyBin('+', acc, v) : applyBin('*', acc, v);
+        acc = acc === undefined ? v : applyBin(name === 'sumrange' ? '+' : '*', acc, v);
         if (++count > 1000000) throw new Error(L('Interval prea mare pentru sumă/produs', 'Range too large for sum/product'));
       }
+      if (acc === undefined) return name === 'sumrange' ? 0 : 1;
       return acc;
     }
+
+    const valueArg = (idx) => unwrap(evaluate(node.args[idx], env, local, stack));
+    const scalarAt = (varName, x, what) => {
+      const v = unwrap(evaluate(node.args[0], env, localWith(varName, x), stack));
+      if (!isNum(v) && !isQuantity(v)) throw new Error(L(`${what} trebuie să fie o valoare scalară`, `${what} must be a scalar value`));
+      return v;
+    };
 
     if (name === 'integral') {
       if (node.args.length !== 4) throw new Error(L('integral(expresie, variabilă, de la, până la)', 'integral(expression, variable, from, to)'));
       const varName = varArg(1);
-      const a = numArg(2), b = numArg(3);
+      const bounds = [valueArg(2), valueArg(3)];
+      const uX = commonUnit(bounds, L('Limitele integralei', 'Integral limits'));
+      const [a, b] = bounds.map((v) => asPlainNumber(plain(v)));
       const N = 400;
       const h = (b - a) / N;
+      const values = [];
+      for (let i = 0; i <= N; i++) values.push(scalarAt(varName, attach(a + i * h, uX), L('Integrandul', 'Integrand')));
+      const uF = commonUnit(values, L('Integrandul', 'Integrand'));
       let sum = 0;
-      for (let i = 0; i <= N; i++) {
-        const x = a + i * h;
-        const v = asPlainNumber(evaluate(node.args[0], env, localWith(varName, x), stack), L('Integrandul', 'Integrand'));
-        sum += (i === 0 || i === N ? 1 : i % 2 ? 4 : 2) * v;
-      }
-      return checkNum((sum * h) / 3);
+      values.forEach((v, i) => { sum += (i === 0 || i === N ? 1 : i % 2 ? 4 : 2) * plain(v); });
+      return attach(checkNum((sum * h) / 3), applyBin('*', uF, uX));
     }
 
     if (name === 'deriv') {
       if (node.args.length !== 3) throw new Error(L('deriv(expresie, variabilă, punct)', 'deriv(expression, variable, point)'));
       const varName = varArg(1);
-      const x0 = numArg(2);
-      const h = 1e-6 * (1 + Math.abs(x0));
-      const fp = asPlainNumber(evaluate(node.args[0], env, localWith(varName, x0 + h), stack));
-      const fm = asPlainNumber(evaluate(node.args[0], env, localWith(varName, x0 - h), stack));
-      return checkNum((fp - fm) / (2 * h));
+      const point = valueArg(2);
+      const uX = unitOf(point);
+      const x0 = asPlainNumber(plain(point));
+      const h = 1e-6 * ((point.factor || 1) + Math.abs(x0));
+      const values = [x0 + h, x0 - h].map((x) => scalarAt(varName, attach(x, uX), L('Funcția derivată', 'Differentiated function')));
+      const uF = commonUnit(values, 'deriv');
+      return attach(checkNum((plain(values[0]) - plain(values[1])) / (2 * h)), applyBin('/', uF, uX));
     }
 
     if (name === 'solve' || name === 'findroot') {
       if (node.args.length !== 3) throw new Error(L('solve(expresie, variabilă, aproximație) — ex. solve(x^2-2, x, 1)', 'solve(expression, variable, guess) — e.g. solve(x^2-2, x, 1)'));
       const varName = varArg(1);
-      const guess = numArg(2);
+      // Unitatea aproximației e unitatea necunoscutei; căutăm în acea unitate.
+      const start = valueArg(2);
+      const uX = unitOf(start);
+      const scale = start.factor || 1;
+      const guess = asPlainNumber(plain(start)) / scale;
+      const expr = node.args[0];
+      let firstError = null;
       const f = (t) => {
-        const loc = localWith(varName, t);
-        const expr = node.args[0];
-        if (expr.kind === 'cmp' && expr.op === '==') {
-          return asPlainNumber(evaluate(expr.left, env, loc, stack)) - asPlainNumber(evaluate(expr.right, env, loc, stack));
-        }
-        return asPlainNumber(evaluate(expr, env, loc, stack));
+        const loc = localWith(varName, attach(t * scale, uX));
+        const side = (n) => evaluate(n, env, loc, stack);
+        try {
+          const r = unwrap(expr.kind === 'cmp' && expr.op === '==' ? applyBin('-', side(expr.left), side(expr.right)) : side(expr));
+          return asPlainNumber(plain(r));
+        } catch (e) { firstError = firstError || e; throw e; }
       };
+      const found = (t) => attach(checkNum(t * scale), uX);
       // Secant
       let x0 = guess, x1 = guess + (Math.abs(guess) * 0.1 + 0.5);
       let f0, f1;
       try { f0 = f(x0); f1 = f(x1); } catch (_) { f0 = NaN; f1 = NaN; }
+      const ref = Math.max(1, Math.abs(f0) || 0);
       for (let it = 0; it < 100; it++) {
         if (!Number.isFinite(f0) || !Number.isFinite(f1)) break;
-        if (Math.abs(f1) < 1e-12) return checkNum(x1);
+        if (Math.abs(f1) < 1e-12) return found(x1);
         const denom = f1 - f0;
         if (denom === 0) break;
         const x2 = x1 - (f1 * (x1 - x0)) / denom;
         x0 = x1; f0 = f1;
         x1 = x2;
         try { f1 = f(x1); } catch (_) { break; }
-        if (Math.abs(x1 - x0) < 1e-13 && Math.abs(f1) < 1e-9) return checkNum(x1);
+        if (Math.abs(x1 - x0) < 1e-13 && Math.abs(f1) < 1e-9) return found(x1);
+        // cu unități, reziduul în SI poate fi mare: criteriu relativ
+        if (isQuantity(uX) && Math.abs(x1 - x0) <= 1e-12 * Math.abs(x1) && Math.abs(f1) <= 1e-9 * ref) return found(x1);
       }
       // Căutare prin scanare + bisecție
       let prevX = -100, prevF;
@@ -1091,12 +1212,16 @@
             if (flo * fm < 0) hi = mid; else { lo = mid; flo = fm; }
           }
           const root = (lo + hi) / 2;
-          if (best === null || Math.abs(root - guess) < Math.abs(best - guess)) best = root;
+          let residual;
+          try { residual = Math.abs(f(root)); } catch (_) { residual = Infinity; }
+          // schimbarea de semn la un pol nu e rădăcină: acolo reziduul crește
+          if (residual <= Math.min(Math.abs(prevF), Math.abs(fx)) && (best === null || Math.abs(root - guess) < Math.abs(best - guess))) best = root;
         }
         prevX = x; prevF = fx;
       }
-      if (best !== null) return checkNum(best);
-      throw new Error(L(`solve: nu am găsit rădăcina pentru ${varName} pornind de la ${guess} (încearcă altă aproximație)`, `solve: could not find a root for ${varName} starting from ${guess} (try another guess)`));
+      if (best !== null) return found(best);
+      if (firstError) throw firstError;
+      throw new Error(L(`solve: nu am găsit rădăcina pentru ${varName} pornind de la ${formatNumber(guess)} (încearcă altă aproximație)`, `solve: could not find a root for ${varName} starting from ${formatNumber(guess)} (try another guess)`));
     }
 
     return undefined;
@@ -1113,11 +1238,22 @@
         if (Object.prototype.hasOwnProperty.call(CONSTANTS, node.name)) return CONSTANTS[node.name];
         const unit = makeUnit(node.name);
         if (unit) return unit;
+        if (TEMPS[node.name]) {
+          const sym = TEMPS[node.name][2];
+          throw new Error(L(`${sym} se scrie după un număr (20 ${sym}) sau în to(T, ${sym}); pentru diferențe de temperatură folosește K`, `${sym} goes after a number (20 ${sym}) or in to(T, ${sym}); use K for temperature differences`));
+        }
         throw Object.assign(new Error(L(`Nume nedefinit: „${node.name}” — definește-l mai sus, ex. ${node.name} := 5`, `Undefined name: "${node.name}" — define it above, e.g. ${node.name} := 5`)), { undefinedName: node.name });
+      }
+      case 'temp': {
+        const [f, offset] = TEMPS[node.unit];
+        return { quantity: true, si: node.value * f + offset, dims: { 'Θ': 1 }, label: 'K', factor: 1, show: TEMPS[node.unit] };
       }
       case 'neg': return negate(evaluate(node.arg, env, local, stack));
       case 'fact': return factorial(unwrap(evaluate(node.arg, env, local, stack)));
-      case 'transpose': return transpose(unwrap(evaluate(node.arg, env, local, stack)));
+      case 'transpose': {
+        const v = unwrap(evaluate(node.arg, env, local, stack));
+        return isUnitMatrix(v) ? attach(transpose(plain(v)), unitOf(v)) : transpose(v);
+      }
       case 'cmp': {
         const a = evaluate(node.left, env, local, stack);
         const b = evaluate(node.right, env, local, stack);
@@ -1147,16 +1283,17 @@
           if (!Number.isInteger(v)) throw new Error(L('Indexul trebuie să fie întreg', 'Index must be an integer'));
           return v;
         });
-        const rows = toMatrix(target);
+        const rows = toMatrix(plain(target));
         const s = shape(rows);
+        const element = (x) => attach(x, unitOf(target));
         if (idx.length === 1) {
           if (s.c !== 1) throw new Error(L('Indexarea cu un singur indice cere un vector coloană', 'Single-index access requires a column vector'));
           if (idx[0] < 1 || idx[0] > s.r) throw new Error(L(`Index în afara intervalului 1..${s.r}`, `Index out of range 1..${s.r}`));
-          return rows[idx[0] - 1][0];
+          return element(rows[idx[0] - 1][0]);
         }
         if (idx.length === 2) {
           if (idx[0] < 1 || idx[0] > s.r || idx[1] < 1 || idx[1] > s.c) throw new Error(L(`Index în afara matricei ${s.r}×${s.c}`, `Index out of range for ${s.r}x${s.c} matrix`));
-          return rows[idx[0] - 1][idx[1] - 1];
+          return element(rows[idx[0] - 1][idx[1] - 1]);
         }
         throw new Error(L('Prea mulți indici', 'Too many indices'));
       }
@@ -1165,15 +1302,20 @@
           if (!row.length) throw new Error(L('Rând de matrice gol', 'Empty matrix row'));
           return row.map((el) => {
             const v = unwrap(evaluate(el, env, local, stack));
-            if (isQuantity(v)) throw new Error(L('Matricele cu unități nu sunt suportate încă (elementele trebuie să fie fără unitate)', 'Matrices with units are not supported yet (elements must be dimensionless)'));
-            if (!isNum(v)) throw new Error(L('Elementele matricei trebuie să fie scalare', 'Matrix elements must be scalars'));
+            if (!isNum(v) && !isQuantity(v)) throw new Error(L('Elementele matricei trebuie să fie scalare', 'Matrix elements must be scalars'));
             return v;
           });
         });
         shape(rows);
-        return mat(rows);
+        return packMatrix(rows);
       }
       case 'call': {
+        const temp = node.name === 'to' && node.args.length === 2 && node.args[1].kind === 'var' && !env.vars.has(node.args[1].name) && TEMPS[node.args[1].name];
+        if (temp) {
+          const v = unwrap(evaluate(node.args[0], env, local, stack));
+          if (!hasUnit(v) || !dimsEqual(v.dims, { 'Θ': 1 })) throw new Error(L(`to(T, ${temp[2]}) cere o temperatură (ex. 300 K)`, `to(T, ${temp[2]}) requires a temperature (e.g. 300 K)`));
+          return { ...v, label: 'K', factor: 1, show: temp };
+        }
         if (SPECIAL_FORMS.has(node.name)) {
           const special = evalSpecialForm(node, env, local, stack);
           if (special !== undefined) return special;
@@ -1272,6 +1414,7 @@
     if (!node) return '';
     switch (node.kind) {
       case 'num': return formatNumber(node.value);
+      case 'temp': return `${formatNumber(node.value)} ${TEMPS[node.unit][2]}`;
       case 'var': return node.name;
       case 'neg': return '-' + astToPlain(node.arg);
       case 'fact': return astToPlain(node.arg) + '!';
@@ -1327,11 +1470,13 @@
     if (spec.kind === 'xy') {
       const xv = evaluate(spec.xAst, env, null, []);
       const yv = evaluate(spec.yAst, env, null, []);
-      const xs = flatten(xv).map((v) => plainValue(v));
-      const ys = flatten(yv).map((v) => plainValue(v));
+      const numbers = (v) => (hasUnit(v) ? flatten(plain(v)).map((x) => displayNumber(v, x)) : flatten(v));
+      const xs = numbers(xv);
+      const ys = numbers(yv);
       if (xs.length !== ys.length) throw new Error(L(`Vectorii X (${xs.length}) și Y (${ys.length}) au lungimi diferite`, `X (${xs.length}) and Y (${ys.length}) vectors have different lengths`));
       if (xs.length < 2) throw new Error(L('Graficul XY cere minimum 2 puncte', 'XY plot requires at least 2 points'));
-      return { kind: 'xy', xs, series: [{ label: astToPlain(spec.yAst), ys }] };
+      const unit = hasUnit(yv) ? ` [${displayUnit(yv)}]` : '';
+      return { kind: 'xy', xs, series: [{ label: astToPlain(spec.yAst) + unit, ys }] };
     }
     const rangeVal = evaluate(spec.rangeAst, env, null, []);
     const xs = flatten(rangeVal).map((v) => plainValue(v));
@@ -1348,7 +1493,7 @@
       const ys = refined.map((x) => {
         const v = evaluate(ast, env, { [spec.varName]: x }, []);
         const u = unwrap(v);
-        if (isQuantity(u)) return u.si / (u.factor || 1);
+        if (isQuantity(u)) return displayNumber(u, u.si);
         if (!isNum(u)) throw new Error(L('Seria graficului trebuie să producă valori scalare', 'Plot series must produce scalar values'));
         return u;
       });
@@ -1373,12 +1518,10 @@
   function formatValue(v) {
     if (v === null || v === undefined) return '';
     v = unwrap(v);
-    if (isQuantity(v)) {
-      const num = formatNumber(v.si / (v.factor || 1));
-      return v.label ? `${num} ${v.label}` : num;
-    }
+    const withUnit = (x) => `${formatNumber(displayNumber(v, x))}${displayUnit(v) ? ' ' + displayUnit(v) : ''}`;
+    if (isQuantity(v)) return withUnit(v.si);
     if (isNum(v)) return formatNumber(v);
-    if (isMatrix(v)) return v.rows.map((r) => r.map(formatNumber).join('  ')).join('\n');
+    if (isMatrix(v)) return v.rows.map((r) => r.map(v.dims ? withUnit : formatNumber).join('  ')).join('\n');
     return String(v);
   }
 
@@ -1386,7 +1529,7 @@
     tokenize, parseLine, parseExpressionString, parsePlotSpec, evaluatePlotData,
     evaluateDocument, evaluateSnippet, buildEnvironment,
     formatNumber, formatValue, astToPlain,
-    isMatrix, isNum, isQuantity, plainValue, makeUnit, dimsLabel,
+    isMatrix, isNum, isQuantity, plainValue, makeUnit, dimsLabel, displayNumber, displayUnit,
     setLocale(lang) { LOCALE = lang === 'en' ? 'en' : 'ro'; },
     getLocale() { return LOCALE; },
   };

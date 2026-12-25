@@ -5,7 +5,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node test-engine.cjs && node test-features.cjs && node test-dataio.cjs && node test-xlsx.cjs && node test-history.cjs",
+    "test": "node test-engine.cjs && node test-features.cjs && node test-dataio.cjs && node test-xlsx.cjs && node test-history.cjs && node test-units.cjs",
     "dist": "electron-builder --win nsis"
   },
   "license": "MIT",

@@ -57,6 +57,8 @@ Tab **Date**:
   `F/A` → `N/m²` — peste 40 de unități (m, mm, cm, km, s, min, h, kg, g, N,
   Pa, kPa, MPa, bar, psi, J, kJ, kWh, W, kW, hp, Hz, L, m², m³, deg, °, V …),
   cu verificare de compatibilitate și conversii. Tabul **Unități** le inserează.
+- **Unități peste tot**: vectori și matrice (`[1 m; 2 m]`, `lsolve(K, F)`, `det`, inversă), `integral`, `deriv`, `sumrange`, `solve` (unitatea aproximației dă unitatea soluției), grafice. O matrice are un singur fel de unitate.
+- **Temperaturi**: `20 °C`, `212 °F`, `to(T, °C)`; diferențele de temperatură se exprimă în K.
 - **Grafice XY**: `plot sin(x), cos(x) | x=0..6.28` (funcții pe interval) și
   `plot(xv, yv)` (perechi de vectori importați/definiți), cu axe, grilă și legendă.
 - **Rezolvare ecuații**: `solve(x^2-2, x, 1)` / `findroot(...)`.
@@ -91,6 +93,6 @@ la editarea liniară (`x^2`, `a/b`).
 ## Limitări v2
 
 - Fără compatibilitate cu fișiere Mathcad reale (`.mcdx`) — doar formatul propriu `.ncalc`
-- Matricele cu unități mixte nu sunt suportate încă (elementele trebuie fără unitate)
+- Matricele cu unități diferite pe elemente (ex. matrice de rigiditate cu translații și rotiri) nu sunt suportate; intervalele `a..b` nu au unități
 - Fără grafice 3D, imagini, OLE sau regiuni plasate liber pe pagină (ordinea e prin drag)
 - Simbolice limitate: derivate/integrale sunt numerice, nu simbolice CAS complete

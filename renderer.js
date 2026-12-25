@@ -5,7 +5,7 @@
 
   const Engine = window.CalcEngine;
   const DataIO = window.DataIO;
-  const { evaluateDocument, formatValue, formatNumber, isMatrix, isQuantity, parseLine, parsePlotSpec, evaluatePlotData } = Engine;
+  const { evaluateDocument, formatValue, formatNumber, displayNumber, displayUnit, isMatrix, isQuantity, parseLine, parsePlotSpec, evaluatePlotData } = Engine;
 
   const STORAGE_KEY = 'aplicatie-numerica:foaie-v2';
   const LANG_KEY = 'aplicatie-numerica:lang';
@@ -167,7 +167,8 @@
       <li>Elementwise: <code>.* ./ .^</code> &nbsp;•&nbsp; <code>sumrange(k^2,k,1,4)</code></li></ul></div><div>
       <h3>Units</h3><ul>
       <li><code>L := 1500 mm</code> &nbsp;•&nbsp; <code>to(L, m)</code> &nbsp;•&nbsp; <code>36 km/h</code></li>
-      <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li></ul>
+      <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li>
+      <li>Vectors, matrices: <code>[1 m; 2 m]</code> (one kind of unit per matrix) • <code>20 °C</code>, <code>to(T, °C)</code>, differences in K</li></ul>
       <h3>Calculus & solving</h3><ul>
       <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li></ul>
       <h3>Plots & data</h3><ul>
@@ -191,7 +192,8 @@
     <li>Elementwise: <code>.* ./ .^</code> &nbsp;•&nbsp; <code>sumrange(k^2,k,1,4)</code></li></ul></div><div>
     <h3>Unități de măsură</h3><ul>
     <li><code>L := 1500 mm</code> &nbsp;•&nbsp; <code>to(L, m)</code> &nbsp;•&nbsp; <code>36 km/h</code></li>
-    <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li></ul>
+    <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li>
+    <li>Vectori, matrice: <code>[1 m; 2 m]</code> (un singur fel de unitate pe matrice) • <code>20 °C</code>, <code>to(T, °C)</code>, diferențele în K</li></ul>
     <h3>Calcul și rezolvare</h3><ul>
     <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li></ul>
     <h3>Grafice și date</h3><ul>
@@ -382,7 +384,8 @@
     if (!node) return '';
     switch (node.kind) {
       case 'num': return escapeHTML(formatNumber(node.value));
-      case 'var': return prettyVar(node.name);
+      case 'temp': return escapeHTML(Engine.astToPlain(node));
+      case 'var': return { degC: '°C', degF: '°F' }[node.name] || prettyVar(node.name);
       case 'neg': return `<span class="op">−</span>${wrapBin(node.arg, prettyNode(node.arg))}`;
       case 'fact': return `${wrapBin(node.arg, prettyNode(node.arg))}!`;
       case 'transpose': return `${wrapBin(node.arg, prettyNode(node.arg))}<sup>T</sup>`;
@@ -450,14 +453,12 @@
       return `<span class="defined-tag">${escapeHTML(t('defined'))}</span>`;
     }
     const v = result.value;
-    if (isQuantity(v)) {
-      const num = formatNumber(v.si / (v.factor || 1));
-      const unit = v.label ? `<span class="unit">${escapeHTML(v.label)}</span>` : '';
-      return `<span class="eq">=</span>${escapeHTML(num)}${unit}`;
-    }
+    const unit = (isQuantity(v) || v.dims) && displayUnit(v) ? `<span class="unit">${escapeHTML(displayUnit(v))}</span>` : '';
+    if (isQuantity(v)) return `<span class="eq">=</span>${escapeHTML(formatNumber(displayNumber(v, v.si)))}${unit}`;
     if (isMatrix(v)) {
-      const rows = v.rows.map((row) => '<tr>' + row.map((x) => `<td>${escapeHTML(formatValue(x))}</td>`).join('') + '</tr>').join('');
-      return `<span class="eq">=</span><span class="mat-wrap"><span class="mat-bracket-l">[</span><table class="matrix-table">${rows}</table><span class="mat-bracket-r">]</span></span>`;
+      const num = (x) => formatNumber(v.dims ? displayNumber(v, x) : x);
+      const rows = v.rows.map((row) => '<tr>' + row.map((x) => `<td>${escapeHTML(num(x))}</td>`).join('') + '</tr>').join('');
+      return `<span class="eq">=</span><span class="mat-wrap"><span class="mat-bracket-l">[</span><table class="matrix-table">${rows}</table><span class="mat-bracket-r">]</span></span>${unit}`;
     }
     return `<span class="eq">=</span>${escapeHTML(formatValue(v))}`;
   }
@@ -968,12 +969,12 @@
       const v = res.value;
       if (v === null || v === undefined) { aoa.push([num, t('typeMath'), region.content, '', '', '']); return; }
       if (isQuantity(v)) {
-        aoa.push([num, t('typeMath'), region.content, formatNumber(v.si / (v.factor || 1)), v.label || '', Engine.dimsLabel(v.dims)]);
+        aoa.push([num, t('typeMath'), region.content, formatNumber(displayNumber(v, v.si)), displayUnit(v), Engine.dimsLabel(v.dims)]);
         return;
       }
       if (isMatrix(v)) {
-        const cell = v.rows.map((r) => r.map((x) => formatNumber(x)).join(' ')).join(' | ');
-        aoa.push([num, t('typeMath'), region.content, cell, '', `${v.rows.length}×${v.rows[0] ? v.rows[0].length : 0}`]);
+        const cell = v.rows.map((r) => r.map((x) => formatNumber(v.dims ? displayNumber(v, x) : x)).join(' ')).join(' | ');
+        aoa.push([num, t('typeMath'), region.content, cell, v.dims ? displayUnit(v) : '', `${v.rows.length}×${v.rows[0] ? v.rows[0].length : 0}`]);
         return;
       }
       aoa.push([num, t('typeMath'), region.content, formatValue(v), '', '']);
