@@ -463,3 +463,10 @@ body {
 .statusbar .spacer { flex: 1; }
 .status-sep { width: 1px; height: 14px; background: rgba(255,255,255,.25); }
 #statusText.error { color: #ff9d94; }
+
+/* dialog de confirmare */
+.confirm { border: 1px solid #b9cbdd; border-radius: 8px; padding: 20px; max-width: 420px; }
+.confirm::backdrop { background: rgba(20, 35, 55, 0.35); }
+.confirm p { margin: 0 0 16px; }
+.confirm form { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.confirm p { width: 100%; }

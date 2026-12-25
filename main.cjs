@@ -4,6 +4,19 @@ const fs = require('fs');
 
 const { readXlsx, writeXlsx } = require('./xlsxio.cjs');
 
+let lang = 'ro';
+ipcMain.on('app:lang', (_event, value) => { lang = value === 'en' ? 'en' : 'ro'; });
+
+// Renderer-ul poate rescrie fără dialog doar fișiere alese de utilizator într-un dialog.
+const chosenPaths = new Set();
+
+// Scriere atomică: o întrerupere nu lasă foaia pe jumătate scrisă.
+async function writeAtomic(filePath, content) {
+  const tmp = `${filePath}.tmp`;
+  await fs.promises.writeFile(tmp, content, 'utf8');
+  await fs.promises.rename(tmp, filePath);
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1400,
@@ -21,6 +34,17 @@ function createWindow() {
     },
   });
   win.setMenu(null);
+  win.webContents.on('will-prevent-unload', (event) => {
+    const en = lang === 'en';
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'warning',
+      buttons: en ? ['Cancel', 'Close without saving'] : ['Renunță', 'Închide fără salvare'],
+      defaultId: 0,
+      cancelId: 0,
+      message: en ? 'The sheet has unsaved changes.' : 'Foaia are modificări nesalvate.',
+    });
+    if (choice === 1) event.preventDefault(); // permite închiderea
+  });
   win.loadFile(path.join(__dirname, 'index.html'));
   return win;
 }
@@ -37,21 +61,27 @@ ipcMain.handle('file:open', async () => {
   });
   if (result.canceled || !result.filePaths.length) return null;
   const filePath = result.filePaths[0];
+  chosenPaths.add(filePath);
   return { path: filePath, content: await fs.promises.readFile(filePath, 'utf8') };
 });
 
 ipcMain.handle('file:save', async (_event, payload) => {
-  const result = await dialog.showSaveDialog({
-    title: 'Salvează foaie de calcul',
-    defaultPath: payload.defaultName || 'foaie.ncalc',
-    filters: [
-      { name: 'Foaie Aplicație Numerică', extensions: ['ncalc'] },
-      { name: 'JSON (compatibil vechi)', extensions: ['json'] },
-    ],
-  });
-  if (result.canceled || !result.filePath) return null;
-  await fs.promises.writeFile(result.filePath, payload.content, 'utf8');
-  return { path: result.filePath };
+  let filePath = payload.path;
+  if (payload.saveAs || !chosenPaths.has(filePath)) {
+    const result = await dialog.showSaveDialog({
+      title: 'Salvează foaie de calcul',
+      defaultPath: filePath || payload.defaultName || 'foaie.ncalc',
+      filters: [
+        { name: 'Foaie Aplicație Numerică', extensions: ['ncalc'] },
+        { name: 'JSON (compatibil vechi)', extensions: ['json'] },
+      ],
+    });
+    if (result.canceled || !result.filePath) return null;
+    filePath = result.filePath;
+    chosenPaths.add(filePath);
+  }
+  await writeAtomic(filePath, payload.content);
+  return { path: filePath };
 });
 
 // ----- Date CSV / Excel: deschidere -----

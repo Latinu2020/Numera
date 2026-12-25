@@ -69,6 +69,7 @@ Tab **Date**:
 - **Programare simplă**: comparații `< > ≤ ≥ == !=` și `if(condiție, a, b)`.
 - **Statistici**: `mean`, `median`, `stdev`, `var`, `sort`, `corr`, `min`, `max`, `sum`.
 - **Funcții matematice**: `sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round` + constante `π/pi`, `e`, `tau`.
+- **Siguranța foii**: Anulează/Refă (`Ctrl+Z` / `Ctrl+Y`), Salvează (`Ctrl+S`) și Salvează ca (`Ctrl+Shift+S`), confirmare înainte de a înlocui o foaie nesalvată, avertisment la închidere.
 - **Zoom** 60–160% (tab Vizualizare), ștergere/navigare cu tastatura ca în Mathcad.
 
 Randarea expresiilor (nefocalizat) arată exponenți sus (`r²`), fracții
@@ -83,6 +84,7 @@ la editarea liniară (`x^2`, `a/b`).
 - `renderer.js` — UI bilingv, regiuni, randare matematică, plot SVG, import/export date
 - `engine.js` — parser/evaluator: variabile, funcții, matrice, unități, solve, integrale/derivate numerice, plot-data, erori RO/EN
 - `xlsxio.cjs` — citire/scriere `.xlsx` (read-excel-file / write-excel-file)
+- `history.js` — istoric Undo/Redo
 - `dataio.js` — CSV pur (parsare/scriere), normalizare dataset, nume sigure
 - `test-engine.cjs`, `test-features.cjs`, `test-dataio.cjs` — teste automate
 

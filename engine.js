@@ -67,7 +67,13 @@
   }
 
   // ---------- Parser ----------
-  function Parser(tokens) { this.tokens = tokens; this.pos = 0; }
+  function Parser(tokens, shadow) { this.tokens = tokens; this.pos = 0; this.shadow = shadow || new Set(); }
+  // „2 m” = o cantitate: se leagă mai strâns decât * și /, dacă „m” nu e variabilă.
+  // shortcut: variabilele din integral/solve care au nume de unitate nu sunt excluse; de extins în etapa 2.
+  Parser.prototype.startsUnit = function () {
+    const t = this.peek();
+    return t.type === 'ident' && Object.prototype.hasOwnProperty.call(UNIT_DEFS, t.text) && !this.shadow.has(t.text) && this.peekAt(1).text !== '(';
+  };
   Parser.prototype.peek = function () { return this.tokens[this.pos]; };
   Parser.prototype.peekAt = function (n) { return this.tokens[this.pos + n]; };
   Parser.prototype.next = function () { return this.tokens[this.pos++]; };
@@ -150,7 +156,8 @@
   };
 
   Parser.prototype.parsePower = function () {
-    const base = this.parsePostfix();
+    let base = this.parsePostfix();
+    if (base.kind === 'num' && this.startsUnit()) return { kind: 'bin', op: '*', left: base, right: this.parsePower() };
     if (this.isOp('^')) {
       this.next();
       return { kind: 'bin', op: '^', left: base, right: this.parseUnary() };
@@ -232,7 +239,13 @@
     }
   }
 
-  function parseWith(tokens) { return new Parser(tokens); }
+  function parseWith(tokens, shadow) { return new Parser(tokens, shadow); }
+
+  // Numele legate (variabila din integral/solve/plot, parametrii) nu sunt unități: „integral(1/2 t, t, 0, 1)”.
+  function boundNames(tokens) {
+    const between = (i, a, b) => tokens[i - 1].text === a && tokens[i + 1].text === b;
+    return tokens.filter((t, i) => i > 0 && t.type === 'ident' && (between(i, ',', ',') || between(i, '|', '='))).map((t) => t.text);
+  }
 
   // „nume = expresie” și „f(x) = expresie” sunt definiții (ca „:=”), pentru cine vine din Excel/calculator.
   // „expresie =” (fără dreapta) afișează valoarea, ca în Mathcad.
@@ -245,14 +258,15 @@
     return null;
   }
 
-  function parseLine(src) {
+  function parseLine(src, defined) {
     const tokens = tokenize(src.trim());
-    const parser = parseWith(tokens);
+    const parser = parseWith(tokens, new Set([...(defined || []), ...boundNames(tokens)]));
     const node = parser.parseExpression();
     const t = parser.peek().type;
     if (t === 'assign' || t === 'eq') {
       parser.next();
       if (t === 'eq' && parser.peek().type === 'eof') return { type: 'eval', body: node };
+      if (node.kind === 'call') node.args.forEach((a) => parser.shadow.add(a.name));
       const body = parser.parseExpression();
       ensureEof(parser);
       const def = toDefinition(node, body);
@@ -396,6 +410,7 @@
   function simplifyLabel(label) {
     let i = 0;
     const exps = new Map();
+    const supers = new Set(); // atomi scriși cu ²/³, păstrați așa la afișare
     function readSeq(outerSign) {
       let sign = outerSign;
       while (i < label.length && label[i] !== ')') {
@@ -407,8 +422,10 @@
         } else {
           const m = /^([^\s·/()^\d.\-]+)(\^(-?[\d.]+))?/.exec(label.slice(i));
           if (!m) throw new Error('bad');
-          const atom = m[1];
-          const e = m[3] === undefined ? 1 : Number(m[3]);
+          const sup = /[²³]$/.exec(m[1]);
+          const atom = sup ? m[1].slice(0, -1) : m[1];
+          if (sup) supers.add(atom);
+          const e = (m[3] === undefined ? 1 : Number(m[3])) * (sup ? (sup[0] === '²' ? 2 : 3) : 1);
           exps.set(atom, (exps.get(atom) || 0) + sign * e);
           i += m[0].length;
         }
@@ -422,7 +439,8 @@
     const pos = [], neg = [];
     for (const [tok, e] of exps) {
       if (Math.abs(e) < 1e-12) continue;
-      const txt = Math.abs(e) === 1 ? tok : `${tok}^${trimExp(Math.abs(e))}`;
+      const a = Math.abs(e);
+      const txt = a === 1 ? tok : supers.has(tok) && (a === 2 || a === 3) ? tok + (a === 2 ? '²' : '³') : `${tok}^${trimExp(a)}`;
       (e > 0 ? pos : neg).push(txt);
     }
     if (pos.length + neg.length > 2) return null;
@@ -446,7 +464,6 @@
       if (!la) return lb || dimsLabel(dims);
       if (!lb || lb === '1') return la;
       if (la === '1') return lb;
-      if (la === lb) return dimsLabel(dims); // m·m -> m^2
       return `${la}·${lb}`;
     }
     if (!la) return dimsLabel(dims);
@@ -738,15 +755,16 @@
 
   function flatten(v) {
     if (isNum(v)) return [v];
-    if (isQuantity(v)) return [plainValue(v)];
+    if (isQuantity(v)) throw new Error(L('Funcția nu suportă încă valori cu unități', 'This function does not support values with units yet'));
     const out = [];
     for (const row of toMatrix(v)) for (const x of row) out.push(x);
     return out;
   }
-  function flattenSI(v) {
-    // pentru statistici pe cantități: valorile SI
-    if (isQuantity(v)) return [v.si];
-    return flatten(v);
+  function extreme(name, args) {
+    if (!args.some(isQuantity)) return Math[name](...args.flatMap(flatten));
+    const dims = args.map((a) => (isQuantity(a) ? a.dims : {}));
+    if (!dims.every((d) => dimsEqual(d, dims[0]))) throw new Error(L(`${name}: unitățile nu sunt compatibile`, `${name}: incompatible units`));
+    return args.reduce((best, a) => ((name === 'min' ? a.si < best.si : a.si > best.si) ? a : best));
   }
 
   // ---------- Funcții matriceale ----------
@@ -892,6 +910,8 @@
   function callBuiltin(name, args) {
     const need = (n) => { if (args.length !== n) throw new Error(L(`Funcția ${name} așteaptă ${n} argument(e)`, `Function ${name} expects ${n} argument(s)`)); };
     args = args.map(unwrap);
+    // suma/media/mediana unei singure cantități e cantitatea însăși
+    if (['sum', 'mean', 'avg', 'median'].includes(name) && args.length === 1 && isQuantity(args[0])) return args[0];
     const mres = callMatrixFn(name, args);
     if (mres !== undefined) return mres;
     if (name === 'det') { need(1); return checkNum(determinant(toMatrix(args[0]))); }
@@ -906,40 +926,39 @@
       const si = isQuantity(val) ? val.si : val;
       return { quantity: true, si: checkNum(si), dims: unit.dims, label: unit.label, factor: unit.factor };
     }
-    if (name === 'sum') { need(1); return checkNum(flattenSI(args[0]).reduce((a2, b) => a2 + b, 0)); }
-    if (name === 'mean' || name === 'avg') { need(1); const f = flattenSI(args[0]); return checkNum(f.reduce((a2, b) => a2 + b, 0) / f.length); }
+    if (name === 'sum') { need(1); return checkNum(flatten(args[0]).reduce((a2, b) => a2 + b, 0)); }
+    if (name === 'mean' || name === 'avg') { need(1); const f = flatten(args[0]); return checkNum(f.reduce((a2, b) => a2 + b, 0) / f.length); }
     if (name === 'length' || name === 'rows') { need(1); return toMatrix(args[0]).length; }
     if (name === 'cols') { need(1); return shape(toMatrix(args[0])).c; }
     if (name === 'median') {
       need(1);
-      const f = flattenSI(args[0]).slice().sort((x, y) => x - y);
+      const f = flatten(args[0]).slice().sort((x, y) => x - y);
       const m = Math.floor(f.length / 2);
       return checkNum(f.length % 2 ? f[m] : (f[m - 1] + f[m]) / 2);
     }
     if (name === 'stdev' || name === 'desv') {
       need(1);
-      const f = flattenSI(args[0]);
+      const f = flatten(args[0]);
       if (f.length < 2) throw new Error(L('stdev necesită cel puțin 2 valori (deviație standard de eșantion)', 'stdev requires at least 2 values (sample standard deviation)'));
       const mu = f.reduce((a2, b) => a2 + b, 0) / f.length;
       return checkNum(Math.sqrt(f.reduce((a2, b) => a2 + (b - mu) ** 2, 0) / (f.length - 1)));
     }
     if (name === 'var') {
       need(1);
-      const f = flattenSI(args[0]);
+      const f = flatten(args[0]);
       if (f.length < 2) throw new Error(L('var necesită cel puțin 2 valori', 'var requires at least 2 values'));
       const mu = f.reduce((a2, b) => a2 + b, 0) / f.length;
       return checkNum(f.reduce((a2, b) => a2 + (b - mu) ** 2, 0) / (f.length - 1));
     }
-    if (name === 'min') return Math.min(...args.flatMap(flatten));
-    if (name === 'max') return Math.max(...args.flatMap(flatten));
+    if (name === 'min' || name === 'max') return extreme(name, args);
     if (name === 'sort') {
       need(1);
-      const f = flattenSI(args[0]).slice().sort((x, y) => x - y);
+      const f = flatten(args[0]).slice().sort((x, y) => x - y);
       return mat(f.map((x) => [x]));
     }
     if (name === 'corr') {
       need(2);
-      const x = flattenSI(args[0]), y = flattenSI(args[1]);
+      const x = flatten(args[0]), y = flatten(args[1]);
       if (x.length !== y.length || x.length < 2) throw new Error(L('corr(x,y): vectori de aceeași lungime, minimum 2', 'corr(x,y): equal-length vectors, minimum 2'));
       const mx = x.reduce((a2, b) => a2 + b, 0) / x.length;
       const my = y.reduce((a2, b) => a2 + b, 0) / y.length;
@@ -1184,7 +1203,7 @@
     if (!region || region.type !== 'math') return { status: region && region.type === 'text' ? 'text' : 'empty', value: null, message: '' };
     const src = (region.content || '').trim();
     if (!src) return { status: 'empty', value: null, message: '' };
-    const parsed = parseLine(src);
+    const parsed = parseLine(src, env.vars.keys());
     if (parsed.type === 'define-var') {
       const v = evaluate(parsed.body, env, null, []);
       env.vars.set(parsed.name, v);
@@ -1243,7 +1262,7 @@
   function evaluateSnippet(src, contextRegions, locals, opts) {
     LOCALE = opts && opts.lang === 'en' ? 'en' : 'ro';
     const env = buildEnvironment(contextRegions || [], opts);
-    const parsed = parseLine(src);
+    const parsed = parseLine(src, env.vars.keys());
     if (parsed.type !== 'eval') throw new Error(L('Se aștepta o expresie, nu o definiție', 'Expected an expression, not a definition'));
     return evaluate(parsed.body, env, locals || null, []);
   }
@@ -1267,9 +1286,9 @@
     }
   }
 
-  function parsePlotSpec(src) {
+  function parsePlotSpec(src, defined) {
     const tokens = tokenize(String(src || '').trim());
-    const parser = parseWith(tokens);
+    const parser = parseWith(tokens, new Set([...(defined || []), ...boundNames(tokens)]));
     const first = parser.next();
     if (!first || first.type !== 'ident' || first.text.toLowerCase() !== 'plot') {
       throw new Error(L('Specificația de grafic trebuie să înceapă cu plot — ex. plot sin(x), x^2 | x=0..6', 'Plot specification must start with plot — e.g. plot sin(x), x^2 | x=0..6'));

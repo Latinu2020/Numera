@@ -133,3 +133,36 @@ console.log('Exemplu formatat:', formatValue(demo[5].value));
   r = run(['x = 1/0', 'x + 1']);
   assert(/are o eroare/.test(r[1].message), r[1].message);
 }
+
+// ---- etapa 1: rezultate corecte cu unități ----
+{
+  const show = (...c) => { const x = run(c).pop(); return x.status === 'error' ? 'ERR' : formatValue(x.value); };
+  const cases = [
+    [['2 cm * 3 cm'], '6 cm^2'],
+    [['200 mm * 100 mm'], '20000 mm^2'],
+    [['(2 km) * (3 km)'], '6 km^2'],
+    [['2 cm * 3 cm * 4 cm'], '24 cm^3'],
+    [['5 m / 2 m'], '2.5'],
+    [['10 m / 2 s / 2 s'], '2.5 m/s^2'],
+    [['10 kN / (200 mm * 1 mm)'], '0.05 kN/mm^2'],
+    [['36 km/h'], '36 km/h'],
+    [['m := 10', '1/2 m'], '5'], // m variabilă: rămâne (1/2)·m
+    [['f(m) := 1/2 m', 'f(10)'], '5'],
+    [['integral(1/2 t, t, 0, 2)'], '1'], // t e variabila de integrare, nu tonă
+    [['to(10 m / 4 m, m)'], 'ERR'], // raport adimensional, nu metri
+    [['to(1 m + 2 m / 2 s * 1 s, m)'], '2 m'],
+    [['f(m) := 1/2 m', 'f(4)'], '2'],
+    [['max(2 m, 50 cm)'], '2 m'],
+    [['min(2 m, 50 cm)'], '50 cm'],
+    [['min(3 kg, 2)'], 'ERR'],
+    [['sum(50 cm)'], '50 cm'],
+    [['mean(50 cm)'], '50 cm'],
+    [['median(50 cm)'], '50 cm'],
+    [['norm(50 cm)'], 'ERR'],
+    [['dot(2 m, 3)'], 'ERR'],
+    [['sort(50 cm)'], 'ERR'],
+  ];
+  const bad = cases.map(([c, want]) => [c.join(' ; '), show(...c), want]).filter((x) => x[1] !== x[2]);
+  assert.deepStrictEqual(bad, []);
+}
+console.log('test-engine (unități, etapa 1): ok ✔');

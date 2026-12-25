@@ -36,7 +36,13 @@
       <div class="tool-group">
         <button class="tool primary" id="btnNew"><span class="tool-icon">＋</span><span data-i18n="new">Nou</span></button>
         <button class="tool" id="btnOpen"><span class="tool-icon">▤</span><span data-i18n="open">Deschide .ncalc</span></button>
-        <button class="tool" id="btnSave"><span class="tool-icon">💾</span><span data-i18n="save">Salvează .ncalc</span></button>
+        <button class="tool" id="btnSave" title="Ctrl+S"><span class="tool-icon">💾</span><span data-i18n="save">Salvează</span></button>
+        <button class="tool" id="btnSaveAs" title="Ctrl+Shift+S"><span data-i18n="saveAs">Salvează ca…</span></button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <button class="tool" id="btnUndo" title="Ctrl+Z"><span class="tool-icon">↶</span><span data-i18n="undo">Anulează</span></button>
+        <button class="tool" id="btnRedo" title="Ctrl+Y"><span class="tool-icon">↷</span><span data-i18n="redo">Refă</span></button>
       </div>
       <div class="tool-sep"></div>
       <div class="tool-group">
@@ -150,10 +156,19 @@
     <span id="regionCount">0</span>
   </footer>
 
+  <dialog id="confirmDlg" class="confirm" aria-labelledby="confirmText">
+    <form method="dialog">
+      <p id="confirmText" data-i18n="confirmDiscard"></p>
+      <button class="tool" value="" autofocus data-i18n="cancel"></button>
+      <button class="tool danger" value="ok" data-i18n="proceed"></button>
+    </form>
+  </dialog>
+
   <input type="file" id="fileInput" accept=".ncalc,.json,application/json" hidden />
   <input type="file" id="dataFileInput" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden />
   <script src="engine.js"></script>
   <script src="dataio.js"></script>
+  <script src="history.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

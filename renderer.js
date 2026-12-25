@@ -18,7 +18,8 @@
     ro: {
       appName: 'Aplicație Numerică', docUnsaved: 'foaie de calcul — nesalvată', docNew: 'foaie nouă',
       tabFile: 'Fișier', tabMath: 'Matematică', tabUnits: 'Unități', tabPlot: 'Grafic', tabData: 'Date', tabView: 'Vizualizare',
-      new: 'Nou', open: 'Deschide .ncalc', save: 'Salvează .ncalc', sample: 'Exemplu', clearAll: 'Șterge tot',
+      new: 'Nou', open: 'Deschide .ncalc', save: 'Salvează', saveAs: 'Salvează ca…', undo: 'Anulează', redo: 'Refă',
+      confirmDiscard: 'Foaia are modificări nesalvate. Continui fără să le salvezi?', cancel: 'Renunță', proceed: 'Continuă fără salvare', sample: 'Exemplu', clearAll: 'Șterge tot',
       ownFormatNote: 'Format propriu: .ncalc',
       equation: 'Ecuație', text: 'Text',
       unitsInsert: 'Inserează unitatea:', unitsNote: 'Conversie: to(valoare, unitate)',
@@ -57,7 +58,8 @@
     en: {
       appName: 'Numeric Application', docUnsaved: 'calculation sheet — unsaved', docNew: 'new sheet',
       tabFile: 'File', tabMath: 'Math', tabUnits: 'Units', tabPlot: 'Plot', tabData: 'Data', tabView: 'View',
-      new: 'New', open: 'Open .ncalc', save: 'Save .ncalc', sample: 'Sample', clearAll: 'Clear all',
+      new: 'New', open: 'Open .ncalc', save: 'Save', saveAs: 'Save as…', undo: 'Undo', redo: 'Redo',
+      confirmDiscard: 'The sheet has unsaved changes. Continue without saving them?', cancel: 'Cancel', proceed: 'Continue without saving', sample: 'Sample', clearAll: 'Clear all',
       ownFormatNote: 'Own format: .ncalc',
       equation: 'Equation', text: 'Text',
       unitsInsert: 'Insert unit:', unitsNote: 'Conversion: to(value, unit)',
@@ -123,8 +125,11 @@
 
   let regions = [];
   let filePath = null;
-  let dirty = false;
+  let savedKey = null; // conținutul de la ultima salvare/deschidere
   let activeId = null;
+  let typingTag = null;
+  const history = window.createHistory();
+  const META_KEY = 'aplicatie-numerica:meta';
 
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const mathRegion = (content) => ({ id: uid(), type: 'math', content: content || '' });
@@ -169,7 +174,7 @@
       <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
       <li>File → own format <code>.ncalc</code>; Data tab → CSV / Excel import & export</li>
       <li>Functions: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
-      <h3>Editing</h3><ul><li><code>Enter</code> new region • <code>↑/↓</code> navigate • <code>Backspace</code> on empty deletes • drag ⠿ reorders</li></ul>
+      <h3>Editing</h3><ul><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo, redo • <code>Ctrl+S</code> save • <code>Ctrl+Shift+S</code> save as</li><li><code>Enter</code> new region • <code>↑/↓</code> navigate • <code>Backspace</code> on empty deletes • drag ⠿ reorders</li></ul>
       </div></div>`;
     }
     return `<h2>Sintaxă rapidă</h2><div class="help-cols"><div>
@@ -193,7 +198,7 @@
     <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
     <li>Fișier → format propriu <code>.ncalc</code>; tabul Date → import/export CSV / Excel</li>
     <li>Funcții: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
-    <h3>Editare</h3><ul><li><code>Enter</code> casetă nouă • <code>↑/↓</code> navigare • <code>Backspace</code> pe goală șterge • trage ⠿ reordonează</li></ul>
+    <h3>Editare</h3><ul><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> anulează, refă • <code>Ctrl+S</code> salvează • <code>Ctrl+Shift+S</code> salvează ca</li><li><code>Enter</code> casetă nouă • <code>↑/↓</code> navigare • <code>Backspace</code> pe goală șterge • trage ⠿ reordonează</li></ul>
     </div></div>`;
   }
 
@@ -210,6 +215,7 @@
         : 'Click the sheet → type an equation. Example: <code>r := 2.5</code>, then <code>π·r^2</code>. Enter = new region.';
     updateDocTitle();
     updateZoomLabels();
+    if (window.calcAPI && window.calcAPI.setLang) window.calcAPI.setLang(lang);
     try { localStorage.setItem(LANG_KEY, lang); } catch (_) { /* ignore */ }
   }
 
@@ -220,11 +226,12 @@
   }
 
   function updateDocTitle() {
-    docTitle.textContent = filePath ? filePath : t(dirty ? 'docUnsaved' : 'docUnsaved');
+    const dirty = isDirty();
+    docTitle.textContent = filePath || t('docUnsaved');
     statusChip.classList.toggle('dirty', dirty);
     statusChip.classList.remove('error');
     statusChip.textContent = '●';
-    statusChip.title = dirty ? (lang === 'en' ? 'Unsaved changes' : 'Modificări nesalvete') : (lang === 'en' ? 'Saved' : 'Salvat');
+    statusChip.title = dirty ? (lang === 'en' ? 'Unsaved changes' : 'Modificări nesalvate') : (lang === 'en' ? 'Saved' : 'Salvat');
   }
 
   function updateZoomLabels() {
@@ -305,8 +312,17 @@
     return { regions: loaded, lang: data.lang === 'en' ? 'en' : data.lang === 'ro' ? 'ro' : null };
   }
 
+  function contentKey() {
+    return JSON.stringify(regions.map((r) => [r.type, r.content || '', r.name || '', r.data || null]));
+  }
+  function isDirty() { return contentKey() !== savedKey; }
+  function markSaved(key) { savedKey = key === undefined ? contentKey() : key; }
+
   function autosave() {
-    try { localStorage.setItem(STORAGE_KEY, serialize()); } catch (_) { /* ignore */ }
+    try {
+      localStorage.setItem(STORAGE_KEY, serialize());
+      localStorage.setItem(META_KEY, JSON.stringify({ filePath, savedKey }));
+    } catch (_) { /* ignore */ }
   }
   function loadAutosave() {
     try {
@@ -319,9 +335,28 @@
     return null;
   }
 
-  function setDirty(value) {
-    dirty = value;
-    updateDocTitle();
+  /* ================= Undo / Redo ================= */
+  function timeTravel(direction) {
+    clearTimeout(recalcTimer);
+    history.record(JSON.stringify({ regions, filePath }), typingTag, Date.now());
+    typingTag = null;
+    const state = history[direction]();
+    if (state === null) { render(); return; }
+    ({ regions, filePath } = JSON.parse(state));
+    if (!regions.some((r) => r.id === activeId)) activeId = null;
+    render();
+    if (activeId) focusRegion(activeId, true);
+  }
+
+  /* ================= Confirmare la pierderea modificărilor ================= */
+  const confirmDlg = document.getElementById('confirmDlg');
+  function confirmDiscard() {
+    if (!isDirty()) return Promise.resolve(true);
+    confirmDlg.returnValue = '';
+    confirmDlg.showModal();
+    return new Promise((resolve) => {
+      confirmDlg.addEventListener('close', () => resolve(confirmDlg.returnValue === 'ok'), { once: true });
+    });
   }
 
   /* ================= Randare matematică (pretty) ================= */
@@ -333,6 +368,16 @@
   function wrapBin(node, html) {
     return node && node.kind === 'bin' ? `(${html})` : html;
   }
+  // Precedența, ca parantezele scrise de utilizator să nu dispară din afișare.
+  const PREC = { cmp: 1, '+': 2, '-': 2, '*': 3, '.*': 3, './': 3, neg: 4 };
+  function prec(node) {
+    if (node.kind === 'bin') return PREC[node.op] || 9; // fracția și puterea se delimitează singure
+    return PREC[node.kind] || 9;
+  }
+  function operand(node, parentPrec) {
+    const html = prettyNode(node);
+    return prec(node) < parentPrec ? `(${html})` : html;
+  }
   function prettyNode(node) {
     if (!node) return '';
     switch (node.kind) {
@@ -340,8 +385,7 @@
       case 'var': return prettyVar(node.name);
       case 'neg': return `<span class="op">−</span>${wrapBin(node.arg, prettyNode(node.arg))}`;
       case 'fact': return `${wrapBin(node.arg, prettyNode(node.arg))}!`;
-      case ' transpose': return '';
-      case 'transpose': return `${prettyNode(node.arg)}<sup>T</sup>`;
+      case 'transpose': return `${wrapBin(node.arg, prettyNode(node.arg))}<sup>T</sup>`;
       case 'index': return `${prettyNode(node.target)}<span class="op">[</span>${node.indices.map(prettyNode).join('<span class="op">,</span>')}<span class="op">]</span>`;
       case 'cmp': {
         const sym = { '<': '<', '>': '>', '<=': '≤', '>=': '≥', '==': '=', '!=': '≠' }[node.op] || node.op;
@@ -349,13 +393,16 @@
       }
       case 'bin': {
         if (node.op === '^') {
-          return `${wrapBin(node.left, prettyNode(node.left))}<sup>${prettyNode(node.right)}</sup>`;
+          const base = node.left.kind === 'neg' || node.left.kind === 'cmp' ? `(${prettyNode(node.left)})` : wrapBin(node.left, prettyNode(node.left));
+          return `${base}<sup>${prettyNode(node.right)}</sup>`;
         }
         if (node.op === '/') {
           return `<span class="frac"><span class="frac-num">${prettyNode(node.left)}</span><span class="frac-den">${prettyNode(node.right)}</span></span>`;
         }
         const sym = node.op === '*' ? '<span class="op">·</span>' : node.op === '.*' ? '<span class="op">.*</span>' : node.op === './' ? '<span class="op">./</span>' : node.op === '.^' ? '<span class="op">.^</span>' : `<span class="op">${escapeHTML(node.op)}</span>`;
-        return `${prettyNode(node.left)} ${sym} ${prettyNode(node.right)}`;
+        const p = PREC[node.op] || 5;
+        const assoc = node.op === '+' || node.op === '*';
+        return `${operand(node.left, p)} ${sym} ${operand(node.right, assoc ? p : p + 1)}`;
       }
       case 'range': {
         const mid = node.step ? `:<span class="op">…</span>` : '';
@@ -385,9 +432,9 @@
     }
   }
 
-  function prettyLineHTML(content) {
+  function prettyLineHTML(content, defined) {
     try {
-      const parsed = parseLine(content);
+      const parsed = parseLine(content, defined);
       if (parsed.type === 'define-var') return `${prettyVar(parsed.name)} <span class="op">:=</span> ${prettyNode(parsed.body)}`;
       if (parsed.type === 'define-func') return `${escapeHTML(parsed.name)}<span class="op">(</span>${parsed.params.map(prettyVar).join('<span class="op">, </span>')}<span class="op">)</span> <span class="op">:=</span> ${prettyNode(parsed.body)}`;
       return prettyNode(parsed.body);
@@ -497,7 +544,7 @@
   function plotHolderHTML(region, index) {
     const context = regions.slice(0, index);
     try {
-      const spec = parsePlotSpec(region.content);
+      const spec = parsePlotSpec(region.content, Engine.buildEnvironment(context, { lang }).vars.keys());
       const data = evaluatePlotData(spec, context, { lang });
       const legend = data.series.map((s, i) =>
         `<span class="chip"><span class="dot" style="background:${PLOT_COLORS[i % PLOT_COLORS.length]}"></span>${escapeHTML(s.label)}</span>`
@@ -524,7 +571,6 @@
     if (region.type === 'math' || region.type === 'text') {
       mk(region.type === 'text' ? '𝑥' : 'T', region.type === 'text' ? t('toMath') : t('toText'), () => {
         region.type = region.type === 'text' ? 'math' : 'text';
-        setDirty(true);
         render();
         focusRegion(region.id);
       });
@@ -535,7 +581,6 @@
     }
     mk('×', t('deleteRegion'), () => {
       regions.splice(index, 1);
-      setDirty(true);
       const next = regions[Math.min(index, regions.length - 1)];
       render(next ? next.id : null);
       if (next && (next.type === 'math' || next.type === 'text' || next.type === 'plot')) focusRegion(next.id, true);
@@ -606,6 +651,7 @@
     const results = evaluateDocument(regions, { lang });
     page.innerHTML = '';
     let errorCount = 0;
+    const defined = new Set(); // variabilele de mai sus au prioritate față de unități
 
     if (!regions.length) {
       const note = document.createElement('div');
@@ -644,8 +690,12 @@
 
       const isFocused = region.id === activeId;
       const prettyHTML = region.type === 'math' && !isFocused && region.content.trim()
-        ? prettyLineHTML(region.content)
+        ? prettyLineHTML(region.content, defined)
         : null;
+      if (result && result.status === 'definition') {
+        const p = parseLine(region.content, defined);
+        if (p.type === 'define-var') defined.add(p.name);
+      }
 
       let input = null;
       if (prettyHTML !== null) {
@@ -676,6 +726,7 @@
         });
         input.addEventListener('input', () => {
           region.content = input.value;
+          typingTag = region.id;
           scheduleRecalc();
         });
         input.addEventListener('keydown', (e) => onRegionKey(e, index));
@@ -716,7 +767,6 @@
         if (from === -1 || from === index) return;
         const [moved] = regions.splice(from, 1);
         regions.splice(index, 0, moved);
-        setDirty(true);
         render(moved.id);
         if (moved.type !== 'table') focusRegion(moved.id);
       });
@@ -733,17 +783,19 @@
       if (!statusText.classList.contains('error') || statusText.textContent.includes('ero') || statusText.textContent.includes('error')) {
         setStatus(t('ready'), false);
       }
-      statusChip.classList.toggle('dirty', dirty);
       statusChip.classList.remove('error');
     }
 
+    history.record(JSON.stringify({ regions, filePath }), typingTag, Date.now());
+    typingTag = null;
+    updateDocTitle();
+    if (errorCount) statusChip.classList.add('error');
     autosave();
     if (focusId) focusRegion(focusId);
   }
 
   let recalcTimer = null;
   function scheduleRecalc() {
-    setDirty(true);
     clearTimeout(recalcTimer);
     recalcTimer = setTimeout(() => {
       const cursor = captureCursor();
@@ -782,7 +834,6 @@
       e.preventDefault();
       const created = region.type === 'plot' ? plotRegion('plot sin(x) | x=0..6.28') : mathRegion('');
       regions.splice(index + 1, 0, created);
-      setDirty(true);
       render(created.id);
       focusRegion(created.id);
     } else if (e.key === 'ArrowDown' && regions[index + 1]) {
@@ -799,7 +850,6 @@
       e.preventDefault();
       const prev = regions[index - 1] || regions[index + 1];
       regions.splice(index, 1);
-      setDirty(true);
       if (prev) activeId = prev.id;
       render(prev ? prev.id : null);
       if (prev && prev.type !== 'table') focusRegion(prev.id, true);
@@ -809,7 +859,6 @@
   function addRegion(region, focus) {
     regions.push(region);
     activeId = region.id;
-    setDirty(true);
     render(region.id);
     if (focus !== false && region.type !== 'table') focusRegion(region.id);
     const el = page.querySelector(`[data-id="${region.id}"]`);
@@ -828,7 +877,6 @@
     if (el && document.activeElement === el && typeof el.selectionStart === 'number') pos = el.selectionStart;
     target.content = target.content.slice(0, pos) + text + target.content.slice(pos);
     activeId = target.id;
-    setDirty(true);
     render(target.id);
     const after = activeInputEl(target.id);
     if (after) {
@@ -863,7 +911,6 @@
       lang,
     }).map((r) => ({ id: uid(), ...r }));
     regions.push(...created);
-    setDirty(true);
     return created;
   }
 
@@ -993,16 +1040,17 @@
     return filePath ? basename(filePath) : t('defaultFile');
   }
 
-  async function doSave() {
+  async function doSave(saveAs) {
     const content = serialize();
+    const key = contentKey();
     const api = window.calcAPI;
     if (api && api.saveFile) {
       try {
-        const res = await api.saveFile(content, defaultSheetName());
+        const res = await api.saveFile(content, defaultSheetName(), filePath, !!saveAs);
         if (res && res.path) {
-          filePath = res.path.endsWith(OWN_EXT) || res.path.endsWith('.json') ? res.path : res.path;
-          setDirty(false);
-          updateDocTitle();
+          filePath = res.path;
+          markSaved(key);
+          render();
           setStatus(t('saved')(res.path), false);
         }
       } catch (e) {
@@ -1011,8 +1059,8 @@
       return;
     }
     downloadBlob(content, defaultSheetName(), 'application/json');
-    setDirty(false);
-    updateDocTitle();
+    markSaved(key);
+    render();
     setStatus(t('saveDownloaded'), false);
   }
 
@@ -1023,14 +1071,14 @@
       lang = data.lang;
       applyI18n();
     }
-    setDirty(false);
-    updateDocTitle();
+    markSaved();
     activeId = regions[0] ? regions[0].id : null;
     render();
     setStatus(t('opened')(pathLabel), false);
   }
 
   async function doOpen() {
+    if (!(await confirmDiscard())) return;
     const api = window.calcAPI;
     if (api && api.openFile) {
       try {
@@ -1067,20 +1115,25 @@
     dataFileInput.value = '';
   });
 
-  function newSheet() {
-    regions = [mathRegion('')];
+  // Înlocuiește toată foaia (se poate anula cu Ctrl+Z).
+  async function replaceSheet(next, message) {
+    if (!(await confirmDiscard())) return;
+    regions = next();
     filePath = null;
-    activeId = regions[0].id;
-    setDirty(true);
-    render(regions[0].id);
-    focusRegion(regions[0].id);
-    setStatus(t('newSheet'), false);
+    activeId = regions.length === 1 ? regions[0].id : null;
+    markSaved();
+    render(activeId);
+    setStatus(t(message), false);
   }
 
   /* ================= Legături UI ================= */
-  document.getElementById('btnNew').addEventListener('click', newSheet);
+  const blank = () => [mathRegion('')];
+  document.getElementById('btnNew').addEventListener('click', () => replaceSheet(blank, 'newSheet'));
   document.getElementById('btnOpen').addEventListener('click', doOpen);
-  document.getElementById('btnSave').addEventListener('click', doSave);
+  document.getElementById('btnSave').addEventListener('click', () => doSave(false));
+  document.getElementById('btnSaveAs').addEventListener('click', () => doSave(true));
+  document.getElementById('btnUndo').addEventListener('click', () => timeTravel('undo'));
+  document.getElementById('btnRedo').addEventListener('click', () => timeTravel('redo'));
   document.getElementById('btnAddMath').addEventListener('click', () => addRegion(mathRegion('')));
   document.getElementById('btnAddText').addEventListener('click', () => addRegion(textRegion('')));
   document.getElementById('btnAddPlot').addEventListener('click', () => addRegion(plotRegion('plot sin(x), cos(x) | x=0..6.28')));
@@ -1089,24 +1142,8 @@
     addRegion(mathRegion('yv := sin(xv)'), false);
     addRegion(plotRegion('plot(xv, yv)'));
   });
-  document.getElementById('btnSample').addEventListener('click', () => {
-    regions = sampleRegions();
-    filePath = null;
-    activeId = null;
-    setDirty(true);
-    render();
-    setStatus(t('sampleLoaded'), false);
-    page.scrollTop = 0;
-  });
-  document.getElementById('btnClear').addEventListener('click', () => {
-    regions = [mathRegion('')];
-    filePath = null;
-    activeId = regions[0].id;
-    setDirty(true);
-    render(regions[0].id);
-    focusRegion(regions[0].id);
-    setStatus(t('cleared'), false);
-  });
+  document.getElementById('btnSample').addEventListener('click', () => replaceSheet(sampleRegions, 'sampleLoaded'));
+  document.getElementById('btnClear').addEventListener('click', () => replaceSheet(blank, 'cleared'));
   document.getElementById('btnImportData').addEventListener('click', importData);
   document.getElementById('btnExportCsv').addEventListener('click', () => exportOverall('csv'));
   document.getElementById('btnExportXlsx').addEventListener('click', () => exportOverall('excel'));
@@ -1133,14 +1170,29 @@
     if (e.target === page) addRegion(mathRegion(''));
   });
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    if (!(e.ctrlKey || e.metaKey) || confirmDlg.open) return;
+    const key = e.key.toLowerCase();
+    if (key === 's') {
       e.preventDefault();
-      doSave();
+      doSave(e.shiftKey);
+    } else if (key === 'z' || key === 'y') {
+      e.preventDefault();
+      timeTravel(key === 'y' || e.shiftKey ? 'redo' : 'undo');
     }
+  });
+  // Electron: main.cjs întreabă utilizatorul; în browser apare avertismentul standard.
+  window.addEventListener('beforeunload', (e) => {
+    if (!isDirty()) return;
+    e.preventDefault();
+    e.returnValue = '';
   });
 
   /* ================= Pornire ================= */
   applyI18n();
-  regions = loadAutosave() || sampleRegions();
+  const restored = loadAutosave();
+  regions = restored || sampleRegions();
+  if (restored) {
+    try { ({ filePath = null, savedKey = null } = JSON.parse(localStorage.getItem(META_KEY)) || {}); } catch (_) { /* fără meta: tratăm ca nesalvată */ }
+  } else markSaved();
   render();
 })();
