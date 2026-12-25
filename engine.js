@@ -1228,6 +1228,117 @@
   }
   const SPECIAL_FORMS = new Set(['if', 'sumrange', 'prodrange', 'integral', 'deriv', 'solve', 'findroot']);
 
+  // ---------- Calcul simbolic ----------
+  let symbolicFactory = null, symbolic = null;
+  // nume → [argumente minime, maxime]
+  const SYMBOLIC = { simplify: [1, 1], expand: [1, 1], factor: [1, 1], diff: [2, 3], integrate: [2, 2], symsolve: [2, 2] };
+  const isSymbolicCall = (n, env) => n.kind === 'call' && Object.prototype.hasOwnProperty.call(SYMBOLIC, n.name) && !env.funcs.has(n.name);
+  const children = (n) => [n.arg, n.left, n.right, n.target, n.start, n.step, n.end, ...(n.args || []), ...(n.indices || []), ...[].concat(...(n.rows || []))].filter(Boolean);
+  const containsSymbolic = (n, env) => isSymbolicCall(n, env) || children(n).some((c) => containsSymbolic(c, env));
+
+  // Înlocuiește recursiv numele din „bindings” și funcțiile utilizatorului cu corpul lor.
+  function substitute(n, env, bindings, stack) {
+    if (n.kind === 'var') return bindings.has(n.name) ? bindings.get(n.name) : n;
+    const sub = (c) => substitute(c, env, bindings, stack);
+    if (n.kind === 'call' && env.funcs.has(n.name)) {
+      const fn = env.funcs.get(n.name);
+      if (stack.includes(n.name) || n.args.length !== fn.params.length) throw new Error(L(`Apel nepermis în calculul simbolic: ${n.name}`, `Call not allowed in symbolic operation: ${n.name}`));
+      const args = n.args.map(sub);
+      return substitute(fn.body, env, new Map(fn.params.map((p, i) => [p, args[i]])), stack.concat(n.name));
+    }
+    const out = { ...n };
+    for (const k of ['arg', 'left', 'right']) if (n[k]) out[k] = sub(n[k]);
+    if (n.args) out.args = n.args.map(sub);
+    return out;
+  }
+
+  function symbolsOf(n, out) {
+    if (n.kind === 'var' && !['pi', 'π', 'e'].includes(n.name)) out.add(n.name);
+    children(n).forEach((c) => symbolsOf(c, out));
+    return out;
+  }
+
+  // Motorul simbolic poate greși: controlăm numeric rezultatul în câteva puncte.
+  function verifySymbolic(op, input, results, variable, order) {
+    const names = [...[input, ...results].reduce((set, n) => symbolsOf(n, set), new Set(variable ? [variable] : []))];
+    const points = [0.37, 1.3, 2.7, -0.8, 0.11, 5.2];
+    const empty = emptyEnv();
+    const at = (n, values) => {
+      try {
+        const v = evaluate(n, empty, values, []);
+        return isNum(v) && Number.isFinite(v) ? v : NaN;
+      } catch (_) { return NaN; }
+    };
+    const close = (a, b, tol) => Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b));
+    const slope = (n, values, k) => {
+      const d = (h) => {
+        const x = values[variable];
+        const around = (dx) => (k > 1 ? slope(n, { ...values, [variable]: x + dx }, k - 1) : at(n, { ...values, [variable]: x + dx }));
+        return (around(h) - around(-h)) / (2 * h);
+      };
+      return d(k > 1 ? 1e-3 : 1e-5);
+    };
+    let checked = 0, wrong = 0;
+    points.forEach((p, i) => {
+      const values = {};
+      names.forEach((name, j) => { values[name] = name === variable ? p : points[(i + j + 1) % points.length] + 0.53 * j; });
+      const pairs = [];
+      if (op === 'diff') { if (order <= 2) pairs.push([slope(input, values, order), at(results[0], values), order > 1 ? 1e-3 : 1e-5]); }
+      else if (op === 'integrate') pairs.push([at(input, values), slope(results[0], values, 1), 1e-5]);
+      else if (op === 'symsolve') {
+        for (const root of results) {
+          const x = at(root, values);
+          if (!Number.isFinite(x)) continue;
+          const side = { ...values, [variable]: x };
+          const eq = input.kind === 'cmp';
+          pairs.push([at(eq ? input.left : input, side), eq ? at(input.right, side) : 0, 1e-6]);
+        }
+      } else pairs.push([at(input, values), at(results[0], values), 1e-7]);
+      for (const [a, b, tol] of pairs) {
+        if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+        checked++;
+        if (!close(a, b, tol)) wrong++;
+      }
+    });
+    // derivatele de ordin > 2 nu pot fi controlate numeric cu precizie
+    if (wrong || (!checked && !(op === 'diff' && order > 2))) {
+      throw new Error(L('Calcul simbolic: rezultatul nu a trecut verificarea numerică, așa că nu îl afișez', 'Symbolic: the result failed the numeric check, so it is not shown'));
+    }
+  }
+
+  function runSymbolic(node, env) {
+    const [min, max] = SYMBOLIC[node.name];
+    if (node.args.length < min || node.args.length > max) throw new Error(L(`${node.name}: număr greșit de argumente`, `${node.name}: wrong number of arguments`));
+    let variable;
+    if (min > 1) {
+      if (node.args[1].kind !== 'var') throw new Error(L(`${node.name}(expresie, variabilă)`, `${node.name}(expression, variable)`));
+      variable = node.args[1].name;
+    }
+    const order = node.args[2] ? asPlainNumber(evaluate(node.args[2], env, null, [])) : 1;
+    if (!Number.isInteger(order) || order < 1 || order > 10) throw new Error(L('Ordinul derivatei: un întreg între 1 și 10', 'Derivative order: an integer from 1 to 10'));
+    const input = substitute(expandSymbolic(node.args[0], env), env, new Map(), []);
+    const withUnits = (n) => (n.kind === 'bin' && n.implicit && n.right.kind === 'var' && n.left.kind === 'num' && n.right.name !== variable && !env.vars.has(n.right.name) && Object.prototype.hasOwnProperty.call(UNIT_DEFS, n.right.name)) || children(n).some(withUnits);
+    if (withUnits(input)) throw new Error(L('Calculul simbolic nu suportă încă unități', 'Symbolic operations do not support units yet'));
+    if (!symbolicFactory) throw new Error(L('Motorul simbolic nu este încărcat încă', 'The symbolic engine is not loaded yet'));
+    symbolic = symbolic || symbolicFactory(L);
+    const results = symbolic(node.name, input, variable, order);
+    verifySymbolic(node.name, input, results, variable, order);
+    return node.name === 'symsolve' ? { kind: 'matrix', rows: results.map((r) => [r]) } : results[0];
+  }
+
+  // Arborele în care apelurile simbolice sunt înlocuite cu formulele rezultate.
+  function expandSymbolic(n, env) {
+    if (isSymbolicCall(n, env)) return runSymbolic(n, env);
+    if (!containsSymbolic(n, env)) return n;
+    const sub = (c) => expandSymbolic(c, env);
+    const out = { ...n };
+    for (const k of ['arg', 'left', 'right', 'target', 'start', 'step', 'end']) if (n[k]) out[k] = sub(n[k]);
+    if (n.args) out.args = n.args.map(sub);
+    if (n.indices) out.indices = n.indices.map(sub);
+    if (n.rows) out.rows = n.rows.map((r) => r.map(sub));
+    return out;
+  }
+
   // ---------- Evaluare AST ----------
   function evaluate(node, env, local, stack) {
     switch (node.kind) {
@@ -1346,6 +1457,9 @@
     const src = (region.content || '').trim();
     if (!src) return { status: 'empty', value: null, message: '' };
     const parsed = parseLine(src, env.vars.keys());
+    // o linie care e direct un apel simbolic afișează formula, nu o valoare
+    if (parsed.type === 'eval' && isSymbolicCall(parsed.body, env)) return { status: 'ok', value: { symbolic: true, ast: runSymbolic(parsed.body, env) }, message: '' };
+    parsed.body = expandSymbolic(parsed.body, env);
     if (parsed.type === 'define-var') {
       const v = evaluate(parsed.body, env, null, []);
       env.vars.set(parsed.name, v);
@@ -1410,18 +1524,25 @@
   }
 
   // ---------- Grafic XY ----------
+  const precedence = (n) => (n.kind === 'bin' ? { '+': 2, '-': 2, '*': 3, '/': 3, '.*': 3, './': 3 }[n.op] || 5 : { cmp: 1, neg: 4, range: 0 }[n.kind] ?? 9);
+  const plainOperand = (n, min) => (precedence(n) < min ? `(${astToPlain(n)})` : astToPlain(n));
   function astToPlain(node) {
     if (!node) return '';
     switch (node.kind) {
       case 'num': return formatNumber(node.value);
       case 'temp': return `${formatNumber(node.value)} ${TEMPS[node.unit][2]}`;
       case 'var': return node.name;
-      case 'neg': return '-' + astToPlain(node.arg);
-      case 'fact': return astToPlain(node.arg) + '!';
-      case 'transpose': return astToPlain(node.arg) + "'";
-      case 'index': return `${astToPlain(node.target)}[${node.indices.map(astToPlain).join(',')}]`;
-      case 'cmp': return `${astToPlain(node.left)} ${node.op} ${astToPlain(node.right)}`;
-      case 'bin': return `${astToPlain(node.left)} ${node.op === '*' ? '·' : node.op === '/' ? '/' : node.op} ${astToPlain(node.right)}`;
+      case 'neg': return '-' + plainOperand(node.arg, 4);
+      case 'fact': return plainOperand(node.arg, 9) + '!';
+      case 'transpose': return plainOperand(node.arg, 9) + "'";
+      case 'index': return `${plainOperand(node.target, 9)}[${node.indices.map(astToPlain).join(',')}]`;
+      case 'cmp': return `${plainOperand(node.left, 2)} ${node.op} ${plainOperand(node.right, 2)}`;
+      case 'bin': {
+        const p = precedence(node);
+        const power = p === 5;
+        const assoc = node.op === '+' || node.op === '*';
+        return `${plainOperand(node.left, power ? 6 : p)} ${node.op === '*' ? '·' : node.op} ${plainOperand(node.right, assoc ? p : p + 1)}`;
+      }
       case 'range': return `${astToPlain(node.start)}..${astToPlain(node.end)}`;
       case 'call': return `${node.name}(${node.args.map(astToPlain).join(', ')})`;
       case 'matrix': return '[' + node.rows.map((r) => r.map(astToPlain).join(',')).join(';') + ']';
@@ -1522,6 +1643,9 @@
 
   function formatValue(v) {
     if (v === null || v === undefined) return '';
+    if (v.symbolic) {
+      return v.ast.kind === 'matrix' ? `[${v.ast.rows.map((r) => r.map(astToPlain).join(',')).join(';')}]` : astToPlain(v.ast);
+    }
     v = unwrap(v);
     const withUnit = (x) => `${formatNumber(displayNumber(v, x))}${displayUnit(v) ? ' ' + displayUnit(v) : ''}`;
     if (isQuantity(v)) return withUnit(v.si);
@@ -1535,6 +1659,7 @@
     evaluateDocument, evaluateSnippet, buildEnvironment,
     formatNumber, formatValue, astToPlain,
     isMatrix, isNum, isQuantity, plainValue, makeUnit, dimsLabel, displayNumber, displayUnit,
+    setSymbolic(factory) { symbolicFactory = factory; symbolic = null; },
     setLocale(lang) { LOCALE = lang === 'en' ? 'en' : 'ro'; },
     getLocale() { return LOCALE; },
   };

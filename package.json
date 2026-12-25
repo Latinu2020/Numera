@@ -5,7 +5,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "test": "node test-engine.cjs && node test-features.cjs && node test-dataio.cjs && node test-xlsx.cjs && node test-history.cjs && node test-units.cjs && node test-mathio.cjs",
+    "test": "node test-engine.cjs && node test-features.cjs && node test-dataio.cjs && node test-xlsx.cjs && node test-history.cjs && node test-units.cjs && node test-mathio.cjs && node test-symbolic.cjs",
     "dist": "electron-builder --win nsis"
   },
   "license": "MIT",
@@ -25,6 +25,8 @@
       "index.html",
       "styles.css",
       "engine.js",
+      "symbolic.js",
+      "symbolic-loader.mjs",
       "mathio.js",
       "dataio.js",
       "renderer.js",
@@ -61,6 +63,7 @@
     "electron-builder": "^26.18.0"
   },
   "dependencies": {
+    "@cortex-js/compute-engine": "^0.173.0",
     "mathlive": "^0.111.4",
     "read-excel-file": "^9.3.28",
     "write-excel-file": "^4.1.17"

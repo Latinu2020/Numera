@@ -72,6 +72,7 @@ Tab **Date**:
 - **Statistici**: `mean`, `median`, `stdev`, `var`, `sort`, `corr`, `min`, `max`, `sum`.
 - **Funcții matematice**: `sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round` + constante `π/pi`, `e`, `tau`.
 - **Siguranța foii**: Anulează/Refă (`Ctrl+Z` / `Ctrl+Y`), Salvează (`Ctrl+S`) și Salvează ca (`Ctrl+Shift+S`), confirmare înainte de a înlocui o foaie nesalvată, avertisment la închidere.
+- **Calcul simbolic** (Compute Engine): `diff`, `integrate` (primitivă), `simplify`, `expand`, `factor`, `symsolve`. Variabilele rămân simboluri; se pot folosi în definiții (`g(x) := diff(x^3, x)`). Fiecare rezultat e verificat numeric; fără unități; `symsolve` dă numai rădăcini reale, iar la ecuații periodice (ex. `cos(x) = 0.5`) numai soluțiile principale.
 - **Editor 2D** (MathLive): fracții, radicali și exponenți scrise direct; sub casetă apare expresia liniară calculată. Se poate opri din tabul Vizualizare. Liniile pe care nu le poate reprezenta fidel (integrale, operații `.*`) se editează ca text.
 - **Documente**: antet (titlu, proiect, autor, dată), număr de zecimale pentru rezultate, export **PDF** A4 cu titlu și număr de pagină (`Ctrl+P`).
 - **Zoom** 60–160% (tab Vizualizare), ștergere/navigare cu tastatura ca în Mathcad.
@@ -98,4 +99,4 @@ la editarea liniară (`x^2`, `a/b`).
 - Fără compatibilitate cu fișiere Mathcad reale (`.mcdx`) — doar formatul propriu `.ncalc`
 - Matricele cu unități diferite pe elemente (ex. matrice de rigiditate cu translații și rotiri) nu sunt suportate; intervalele `a..b` nu au unități
 - Fără grafice 3D, imagini, OLE sau regiuni plasate liber pe pagină (ordinea e prin drag)
-- Simbolice limitate: derivate/integrale sunt numerice, nu simbolice CAS complete
+- Calculul simbolic acoperă funcții elementare; nu are unități, numere complexe, limite sau sisteme de ecuații

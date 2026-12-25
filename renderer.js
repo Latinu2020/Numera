@@ -178,7 +178,8 @@
       <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li>
       <li>Vectors, matrices: <code>[1 m; 2 m]</code> (one kind of unit per matrix) • <code>20 °C</code>, <code>to(T, °C)</code>, differences in K</li></ul>
       <h3>Calculus & solving</h3><ul>
-      <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li></ul>
+      <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li>
+      <li>Symbolic: <code>diff(f, x)</code> • <code>integrate(f, x)</code> • <code>simplify</code> • <code>expand</code> • <code>factor</code> • <code>symsolve(f, x)</code> (real roots; principal solutions only for periodic equations)</li></ul>
       <h3>Plots & data</h3><ul>
       <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
       <li>File → own format <code>.ncalc</code>; Data tab → CSV / Excel import & export</li>
@@ -203,7 +204,8 @@
     <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li>
     <li>Vectori, matrice: <code>[1 m; 2 m]</code> (un singur fel de unitate pe matrice) • <code>20 °C</code>, <code>to(T, °C)</code>, diferențele în K</li></ul>
     <h3>Calcul și rezolvare</h3><ul>
-    <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li></ul>
+    <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li>
+    <li>Simbolic: <code>diff(f, x)</code> • <code>integrate(f, x)</code> • <code>simplify</code> • <code>expand</code> • <code>factor</code> • <code>symsolve(f, x)</code> (rădăcini reale; la ecuații periodice doar soluțiile principale)</li></ul>
     <h3>Grafice și date</h3><ul>
     <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
     <li>Fișier → format propriu <code>.ncalc</code>; tabul Date → import/export CSV / Excel</li>
@@ -410,6 +412,21 @@
   // o singură casetă are editor; elementul se refolosește între randări ca să nu se piardă cursorul
   let editor = null; // {id, el, content, error}
 
+  // „,” și „)” care nu aparțin exponentului / numitorului curent ies singure din el
+  function leaveGroups(el) {
+    for (let guard = 0; guard < 8; guard++) {
+      const depth = el.getElementInfo(el.position)?.depth || 0;
+      if (!depth) return;
+      let open = 0;
+      for (let p = el.position; p > 0; p--) {
+        const atom = el.getElementInfo(p) || {};
+        if (atom.depth < depth) break;
+        if (atom.depth === depth) open += atom.latex === '(' ? 1 : atom.latex === ')' ? -1 : 0;
+      }
+      if (open > 0 || !el.executeCommand('moveAfterParent')) return;
+    }
+  }
+
   function mathEditor(region, defined) {
     if (editor && editor.id === region.id && editor.content === region.content) return editor;
     // o formulă netradusă rămâne LaTeX, ca să poată fi corectată tot în editorul 2D
@@ -439,6 +456,7 @@
     el.addEventListener('keydown', (e) => {
       // un spațiu înainte de „/” ar deveni singur numărătorul fracției
       if (e.key === '/' && el.position > 0 && el.getValue(el.position - 1, el.position, 'latex') === '\\:') el.executeCommand('deleteBackward');
+      if (e.key === ',' || e.key === ')') leaveGroups(el);
       if (e.key === 'Enter' || (e.key === 'Backspace' && el.value === '')) {
         e.stopPropagation();
         onRegionKey(e, regions.findIndex((r) => r.id === id));
@@ -597,6 +615,7 @@
       return `<span class="defined-tag">${escapeHTML(t('defined'))}</span>`;
     }
     const v = result.value;
+    if (v && v.symbolic) return `<span class="eq">=</span><span class="symbolic">${prettyNode(v.ast)}</span>`;
     const unit = (isQuantity(v) || v.dims) && displayUnit(v) ? `<span class="unit">${escapeHTML(displayUnit(v))}</span>` : '';
     const shown = (x) => formatNumber(x, doc.decimals);
     if (isQuantity(v)) return `<span class="eq">=</span>${escapeHTML(shown(displayNumber(v, v.si)))}${unit}`;
@@ -1148,6 +1167,7 @@
       const res = results[i];
       if (!res || res.status === 'error') { aoa.push([num, t('typeMath'), region.content, res ? res.message : '', '', '']); return; }
       const v = res.value;
+      if (v && v.symbolic) { aoa.push([num, t('typeMath'), region.content, formatValue(v), '', '']); return; }
       if (v === null || v === undefined) { aoa.push([num, t('typeMath'), region.content, '', '', '']); return; }
       if (isQuantity(v)) {
         aoa.push([num, t('typeMath'), region.content, formatNumber(displayNumber(v, v.si)), displayUnit(v), Engine.dimsLabel(v.dims)]);
@@ -1382,6 +1402,7 @@
       timeTravel(key === 'y' || e.shiftKey ? 'redo' : 'undo');
     }
   }, { capture: true });
+  window.addEventListener('symbolic-ready', () => render());
   // Electron: main.cjs întreabă utilizatorul; în browser apare avertismentul standard.
   window.addEventListener('beforeunload', (e) => {
     if (!isDirty()) return;
