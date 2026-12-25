@@ -36,7 +36,14 @@
       <div class="tool-group">
         <button class="tool primary" id="btnNew"><span class="tool-icon">＋</span><span data-i18n="new">Nou</span></button>
         <button class="tool" id="btnOpen"><span class="tool-icon">▤</span><span data-i18n="open">Deschide .ncalc</span></button>
-        <button class="tool" id="btnSave"><span class="tool-icon">💾</span><span data-i18n="save">Salvează .ncalc</span></button>
+        <button class="tool" id="btnSave" title="Ctrl+S"><span class="tool-icon">💾</span><span data-i18n="save">Salvează</span></button>
+        <button class="tool" id="btnSaveAs" title="Ctrl+Shift+S"><span data-i18n="saveAs">Salvează ca…</span></button>
+        <button class="tool" id="btnPdf" title="Ctrl+P"><span class="tool-icon">⎙</span><span data-i18n="exportPdf">Export PDF</span></button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <button class="tool" id="btnUndo" title="Ctrl+Z"><span class="tool-icon">↶</span><span data-i18n="undo">Anulează</span></button>
+        <button class="tool" id="btnRedo" title="Ctrl+Y"><span class="tool-icon">↷</span><span data-i18n="redo">Refă</span></button>
       </div>
       <div class="tool-sep"></div>
       <div class="tool-group">
@@ -95,6 +102,7 @@
         <button class="tool sym wide" data-insert=" m/s">m/s</button>
         <button class="tool sym wide" data-insert=" km/h">km/h</button>
         <button class="tool sym wide" data-insert=" deg">°</button>
+        <button class="tool sym wide" data-insert=" °C">°C</button>
       </div>
       <span class="panel-note" data-i18n="unitsNote">Conversie: to(valoare, unitate)</span>
     </section>
@@ -130,6 +138,15 @@
       </div>
       <div class="tool-sep"></div>
       <div class="tool-group">
+        <label class="panel-label"><input type="checkbox" id="editor2d" /> <span data-i18n="editor2d">Editor 2D</span></label>
+        <label class="panel-label" for="decimals" data-i18n="decimals">Zecimale:</label>
+        <select id="decimals" class="tool">
+          <option value="" data-i18n="decimalsAuto">Auto</option>
+          <option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option>
+        </select>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
         <button class="tool" id="btnHelp"><span data-i18n="help">Ajutor</span></button>
       </div>
     </section>
@@ -150,10 +167,23 @@
     <span id="regionCount">0</span>
   </footer>
 
+  <dialog id="confirmDlg" class="confirm" aria-labelledby="confirmText">
+    <form method="dialog">
+      <p id="confirmText" data-i18n="confirmDiscard"></p>
+      <button class="tool" value="" autofocus data-i18n="cancel"></button>
+      <button class="tool danger" value="ok" data-i18n="proceed"></button>
+    </form>
+  </dialog>
+
   <input type="file" id="fileInput" accept=".ncalc,.json,application/json" hidden />
   <input type="file" id="dataFileInput" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden />
+  <script src="node_modules/mathlive/mathlive.min.js"></script>
   <script src="engine.js"></script>
+  <script src="mathio.js"></script>
   <script src="dataio.js"></script>
+  <script src="history.js"></script>
+  <script src="symbolic.js"></script>
   <script src="renderer.js"></script>
+  <script type="module" src="symbolic-loader.mjs"></script>
 </body>
 </html>

@@ -57,6 +57,8 @@ Tab **Date**:
   `F/A` → `N/m²` — peste 40 de unități (m, mm, cm, km, s, min, h, kg, g, N,
   Pa, kPa, MPa, bar, psi, J, kJ, kWh, W, kW, hp, Hz, L, m², m³, deg, °, V …),
   cu verificare de compatibilitate și conversii. Tabul **Unități** le inserează.
+- **Unități peste tot**: vectori și matrice (`[1 m; 2 m]`, `lsolve(K, F)`, `det`, inversă), `integral`, `deriv`, `sumrange`, `solve` (unitatea aproximației dă unitatea soluției), grafice. O matrice are un singur fel de unitate.
+- **Temperaturi**: `20 °C`, `212 °F`, `to(T, °C)`; diferențele de temperatură se exprimă în K.
 - **Grafice XY**: `plot sin(x), cos(x) | x=0..6.28` (funcții pe interval) și
   `plot(xv, yv)` (perechi de vectori importați/definiți), cu axe, grilă și legendă.
 - **Rezolvare ecuații**: `solve(x^2-2, x, 1)` / `findroot(...)`.
@@ -69,6 +71,10 @@ Tab **Date**:
 - **Programare simplă**: comparații `< > ≤ ≥ == !=` și `if(condiție, a, b)`.
 - **Statistici**: `mean`, `median`, `stdev`, `var`, `sort`, `corr`, `min`, `max`, `sum`.
 - **Funcții matematice**: `sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round` + constante `π/pi`, `e`, `tau`.
+- **Siguranța foii**: Anulează/Refă (`Ctrl+Z` / `Ctrl+Y`), Salvează (`Ctrl+S`) și Salvează ca (`Ctrl+Shift+S`), confirmare înainte de a înlocui o foaie nesalvată, avertisment la închidere.
+- **Calcul simbolic** (Compute Engine): `diff`, `integrate` (primitivă), `simplify`, `expand`, `factor`, `symsolve`. Variabilele rămân simboluri; se pot folosi în definiții (`g(x) := diff(x^3, x)`). Fiecare rezultat e verificat numeric; fără unități; `symsolve` dă numai rădăcini reale, iar la ecuații periodice (ex. `cos(x) = 0.5`) numai soluțiile principale.
+- **Editor 2D** (MathLive): fracții, radicali și exponenți scrise direct; sub casetă apare expresia liniară calculată. Se poate opri din tabul Vizualizare. Liniile pe care nu le poate reprezenta fidel (integrale, operații `.*`) se editează ca text.
+- **Documente**: antet (titlu, proiect, autor, dată), număr de zecimale pentru rezultate, export **PDF** A4 cu titlu și număr de pagină (`Ctrl+P`).
 - **Zoom** 60–160% (tab Vizualizare), ștergere/navigare cu tastatura ca în Mathcad.
 
 Randarea expresiilor (nefocalizat) arată exponenți sus (`r²`), fracții
@@ -83,12 +89,14 @@ la editarea liniară (`x^2`, `a/b`).
 - `renderer.js` — UI bilingv, regiuni, randare matematică, plot SVG, import/export date
 - `engine.js` — parser/evaluator: variabile, funcții, matrice, unități, solve, integrale/derivate numerice, plot-data, erori RO/EN
 - `xlsxio.cjs` — citire/scriere `.xlsx` (read-excel-file / write-excel-file)
+- `history.js` — istoric Undo/Redo
+- `mathio.js` — traducere între sintaxa liniară și editorul 2D
 - `dataio.js` — CSV pur (parsare/scriere), normalizare dataset, nume sigure
 - `test-engine.cjs`, `test-features.cjs`, `test-dataio.cjs` — teste automate
 
 ## Limitări v2
 
 - Fără compatibilitate cu fișiere Mathcad reale (`.mcdx`) — doar formatul propriu `.ncalc`
-- Matricele cu unități mixte nu sunt suportate încă (elementele trebuie fără unitate)
+- Matricele cu unități diferite pe elemente (ex. matrice de rigiditate cu translații și rotiri) nu sunt suportate; intervalele `a..b` nu au unități
 - Fără grafice 3D, imagini, OLE sau regiuni plasate liber pe pagină (ordinea e prin drag)
-- Simbolice limitate: derivate/integrale sunt numerice, nu simbolice CAS complete
+- Calculul simbolic acoperă funcții elementare; nu are unități, numere complexe, limite sau sisteme de ecuații

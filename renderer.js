@@ -5,7 +5,7 @@
 
   const Engine = window.CalcEngine;
   const DataIO = window.DataIO;
-  const { evaluateDocument, formatValue, formatNumber, isMatrix, isQuantity, parseLine, parsePlotSpec, evaluatePlotData } = Engine;
+  const { evaluateDocument, formatValue, formatNumber, displayNumber, displayUnit, isMatrix, isQuantity, parseLine, parsePlotSpec, evaluatePlotData } = Engine;
 
   const STORAGE_KEY = 'aplicatie-numerica:foaie-v2';
   const LANG_KEY = 'aplicatie-numerica:lang';
@@ -18,7 +18,11 @@
     ro: {
       appName: 'Aplicație Numerică', docUnsaved: 'foaie de calcul — nesalvată', docNew: 'foaie nouă',
       tabFile: 'Fișier', tabMath: 'Matematică', tabUnits: 'Unități', tabPlot: 'Grafic', tabData: 'Date', tabView: 'Vizualizare',
-      new: 'Nou', open: 'Deschide .ncalc', save: 'Salvează .ncalc', sample: 'Exemplu', clearAll: 'Șterge tot',
+      editor2d: 'Editor 2D', computes: 'calculează:', untranslated: 'Formulă netradusă. Deschide caseta și corecteaz-o (din exponent, indice sau numitor ieși cu →).',
+      exportPdf: 'Export PDF', decimals: 'Zecimale:', decimalsAuto: 'Auto',
+      docHeader: 'Antetul documentului', docTitleField: 'Titlul documentului', docProject: 'Proiect', docAuthor: 'Autor', docDate: 'Data',
+      new: 'Nou', open: 'Deschide .ncalc', save: 'Salvează', saveAs: 'Salvează ca…', undo: 'Anulează', redo: 'Refă',
+      confirmDiscard: 'Foaia are modificări nesalvate. Continui fără să le salvezi?', cancel: 'Renunță', proceed: 'Continuă fără salvare', sample: 'Exemplu', clearAll: 'Șterge tot',
       ownFormatNote: 'Format propriu: .ncalc',
       equation: 'Ecuație', text: 'Text',
       unitsInsert: 'Inserează unitatea:', unitsNote: 'Conversie: to(valoare, unitate)',
@@ -57,7 +61,11 @@
     en: {
       appName: 'Numeric Application', docUnsaved: 'calculation sheet — unsaved', docNew: 'new sheet',
       tabFile: 'File', tabMath: 'Math', tabUnits: 'Units', tabPlot: 'Plot', tabData: 'Data', tabView: 'View',
-      new: 'New', open: 'Open .ncalc', save: 'Save .ncalc', sample: 'Sample', clearAll: 'Clear all',
+      editor2d: '2D editor', computes: 'computes:', untranslated: 'Untranslated formula. Open the region and fix it (press → to leave an exponent, subscript or denominator).',
+      exportPdf: 'Export PDF', decimals: 'Decimals:', decimalsAuto: 'Auto',
+      docHeader: 'Document header', docTitleField: 'Document title', docProject: 'Project', docAuthor: 'Author', docDate: 'Date',
+      new: 'New', open: 'Open .ncalc', save: 'Save', saveAs: 'Save as…', undo: 'Undo', redo: 'Redo',
+      confirmDiscard: 'The sheet has unsaved changes. Continue without saving them?', cancel: 'Cancel', proceed: 'Continue without saving', sample: 'Sample', clearAll: 'Clear all',
       ownFormatNote: 'Own format: .ncalc',
       equation: 'Equation', text: 'Text',
       unitsInsert: 'Insert unit:', unitsNote: 'Conversion: to(value, unit)',
@@ -122,9 +130,14 @@
   const dataFileInput = document.getElementById('dataFileInput');
 
   let regions = [];
+  let doc = DataIO.normalizeDoc(); // antet și zecimale: parte din fișier
+  let printing = false;
   let filePath = null;
-  let dirty = false;
+  let savedKey = null; // conținutul de la ultima salvare/deschidere
   let activeId = null;
+  let typingTag = null;
+  const history = window.createHistory();
+  const META_KEY = 'aplicatie-numerica:meta';
 
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const mathRegion = (content) => ({ id: uid(), type: 'math', content: content || '' });
@@ -162,14 +175,16 @@
       <li>Elementwise: <code>.* ./ .^</code> &nbsp;•&nbsp; <code>sumrange(k^2,k,1,4)</code></li></ul></div><div>
       <h3>Units</h3><ul>
       <li><code>L := 1500 mm</code> &nbsp;•&nbsp; <code>to(L, m)</code> &nbsp;•&nbsp; <code>36 km/h</code></li>
-      <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li></ul>
+      <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li>
+      <li>Vectors, matrices: <code>[1 m; 2 m]</code> (one kind of unit per matrix) • <code>20 °C</code>, <code>to(T, °C)</code>, differences in K</li></ul>
       <h3>Calculus & solving</h3><ul>
-      <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li></ul>
+      <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li>
+      <li>Symbolic: <code>diff(f, x)</code> • <code>integrate(f, x)</code> • <code>simplify</code> • <code>expand</code> • <code>factor</code> • <code>symsolve(f, x)</code> (real roots; principal solutions only for periodic equations)</li></ul>
       <h3>Plots & data</h3><ul>
       <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
       <li>File → own format <code>.ncalc</code>; Data tab → CSV / Excel import & export</li>
       <li>Functions: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
-      <h3>Editing</h3><ul><li><code>Enter</code> new region • <code>↑/↓</code> navigate • <code>Backspace</code> on empty deletes • drag ⠿ reorders</li></ul>
+      <h3>Editing</h3><ul><li>2D editor: <code>/</code> fraction, <code>sqrt(</code> radical, <code>^</code> exponent, <code>_</code> subscript; press <code>→</code> to leave them</li><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo, redo • <code>Ctrl+S</code> save • <code>Ctrl+Shift+S</code> save as • <code>Ctrl+P</code> export PDF</li><li><code>Enter</code> new region • <code>↑/↓</code> navigate • <code>Backspace</code> on empty deletes • drag ⠿ reorders</li></ul>
       </div></div>`;
     }
     return `<h2>Sintaxă rapidă</h2><div class="help-cols"><div>
@@ -186,14 +201,16 @@
     <li>Elementwise: <code>.* ./ .^</code> &nbsp;•&nbsp; <code>sumrange(k^2,k,1,4)</code></li></ul></div><div>
     <h3>Unități de măsură</h3><ul>
     <li><code>L := 1500 mm</code> &nbsp;•&nbsp; <code>to(L, m)</code> &nbsp;•&nbsp; <code>36 km/h</code></li>
-    <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li></ul>
+    <li>…mm cm km s min h kg g N Pa kPa J kJ W deg …</li>
+    <li>Vectori, matrice: <code>[1 m; 2 m]</code> (un singur fel de unitate pe matrice) • <code>20 °C</code>, <code>to(T, °C)</code>, diferențele în K</li></ul>
     <h3>Calcul și rezolvare</h3><ul>
-    <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li></ul>
+    <li><code>solve(x^2-2, x, 1)</code> &nbsp;•&nbsp; <code>integral(x^2, x, 0, 1)</code> &nbsp;•&nbsp; <code>deriv(x^3, x, 2)</code></li>
+    <li>Simbolic: <code>diff(f, x)</code> • <code>integrate(f, x)</code> • <code>simplify</code> • <code>expand</code> • <code>factor</code> • <code>symsolve(f, x)</code> (rădăcini reale; la ecuații periodice doar soluțiile principale)</li></ul>
     <h3>Grafice și date</h3><ul>
     <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
     <li>Fișier → format propriu <code>.ncalc</code>; tabul Date → import/export CSV / Excel</li>
     <li>Funcții: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
-    <h3>Editare</h3><ul><li><code>Enter</code> casetă nouă • <code>↑/↓</code> navigare • <code>Backspace</code> pe goală șterge • trage ⠿ reordonează</li></ul>
+    <h3>Editare</h3><ul><li>Editor 2D: <code>/</code> fracție, <code>sqrt(</code> radical, <code>^</code> exponent, <code>_</code> indice; ieși din ele cu <code>→</code></li><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> anulează, refă • <code>Ctrl+S</code> salvează • <code>Ctrl+Shift+S</code> salvează ca • <code>Ctrl+P</code> export PDF</li><li><code>Enter</code> casetă nouă • <code>↑/↓</code> navigare • <code>Backspace</code> pe goală șterge • trage ⠿ reordonează</li></ul>
     </div></div>`;
   }
 
@@ -210,6 +227,7 @@
         : 'Click the sheet → type an equation. Example: <code>r := 2.5</code>, then <code>π·r^2</code>. Enter = new region.';
     updateDocTitle();
     updateZoomLabels();
+    if (window.calcAPI && window.calcAPI.setLang) window.calcAPI.setLang(lang);
     try { localStorage.setItem(LANG_KEY, lang); } catch (_) { /* ignore */ }
   }
 
@@ -220,11 +238,12 @@
   }
 
   function updateDocTitle() {
-    docTitle.textContent = filePath ? filePath : t(dirty ? 'docUnsaved' : 'docUnsaved');
+    const dirty = isDirty();
+    docTitle.textContent = filePath || t('docUnsaved');
     statusChip.classList.toggle('dirty', dirty);
     statusChip.classList.remove('error');
     statusChip.textContent = '●';
-    statusChip.title = dirty ? (lang === 'en' ? 'Unsaved changes' : 'Modificări nesalvete') : (lang === 'en' ? 'Saved' : 'Salvat');
+    statusChip.title = dirty ? (lang === 'en' ? 'Unsaved changes' : 'Modificări nesalvate') : (lang === 'en' ? 'Saved' : 'Salvat');
   }
 
   function updateZoomLabels() {
@@ -278,6 +297,7 @@
         version: 2,
         lang,
         savedAt: new Date().toISOString(),
+        doc,
         regions: regions.map((r) =>
           r.type === 'table'
             ? { type: 'table', name: r.name || '', data: r.data || { headers: [], rows: [] } }
@@ -302,26 +322,205 @@
         content: String((r && r.content) ?? ''),
       };
     });
-    return { regions: loaded, lang: data.lang === 'en' ? 'en' : data.lang === 'ro' ? 'ro' : null };
+    return { regions: loaded, doc: DataIO.normalizeDoc(data.doc), lang: data.lang === 'en' ? 'en' : data.lang === 'ro' ? 'ro' : null };
   }
 
+  function contentKey() {
+    return JSON.stringify([doc, regions.map((r) => [r.type, r.content || '', r.name || '', r.data || null])]);
+  }
+  function isDirty() { return contentKey() !== savedKey; }
+  function markSaved(key) { savedKey = key === undefined ? contentKey() : key; }
+
   function autosave() {
-    try { localStorage.setItem(STORAGE_KEY, serialize()); } catch (_) { /* ignore */ }
+    try {
+      localStorage.setItem(STORAGE_KEY, serialize());
+      localStorage.setItem(META_KEY, JSON.stringify({ filePath, savedKey }));
+    } catch (_) { /* ignore */ }
   }
   function loadAutosave() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const d = deserialize(raw);
-        if (d.regions.length) return d.regions;
+        if (d.regions.length) return d;
       }
     } catch (_) { /* ignore */ }
     return null;
   }
 
-  function setDirty(value) {
-    dirty = value;
-    updateDocTitle();
+  const snapshot = () => JSON.stringify({ regions, filePath, doc });
+
+  /* ================= Antet document ================= */
+  const headerEl = document.createElement('div');
+  headerEl.className = 'doc-header';
+  const headerFields = ['title', 'project', 'author', 'date'].map((key) => {
+    const input = document.createElement('input');
+    input.className = `doc-field doc-${key}`;
+    input.maxLength = 200;
+    input.addEventListener('input', () => {
+      // antetul nu influențează calculele: fără randare, ca să nu se piardă cursorul
+      doc[key] = input.value;
+      history.record(snapshot(), `doc:${key}`, Date.now());
+      updateDocTitle();
+      autosave();
+    });
+    headerEl.appendChild(input);
+    return { key, input };
+  });
+  function renderHeader() {
+    const labels = { title: 'docTitleField', project: 'docProject', author: 'docAuthor', date: 'docDate' };
+    headerEl.setAttribute('aria-label', t('docHeader'));
+    for (const { key, input } of headerFields) {
+      input.value = doc[key];
+      input.placeholder = t(labels[key]);
+      input.setAttribute('aria-label', t(labels[key]));
+      input.classList.toggle('empty', !doc[key]);
+    }
+    headerEl.classList.toggle('empty', headerFields.every(({ key }) => !doc[key]));
+    document.getElementById('decimals').value = doc.decimals === null ? '' : String(doc.decimals);
+  }
+
+  /* ================= Export PDF ================= */
+  async function exportPdf() {
+    const api = window.calcAPI;
+    printing = true;
+    render();
+    let done = null, failure = null;
+    try {
+      if (!api || !api.exportPdf) { window.print(); return; }
+      const res = await api.exportPdf({
+        title: doc.title,
+        defaultName: (doc.title || basename(filePath || t('defaultFile')).replace(/\.[^.]+$/, '')).replace(/[\\/:*?"<>|]/g, '_') + '.pdf',
+      });
+      done = res && res.path;
+    } catch (e) {
+      failure = `${t('exportFailed')}: ${e.message || e}`;
+    } finally {
+      printing = false;
+      render();
+    }
+    // după render(), care altfel ar suprascrie mesajul
+    if (done) setStatus(t('exported')(done), false);
+    if (failure) setStatus(failure, true);
+  }
+
+  /* ================= Editor 2D (MathLive) ================= */
+  const EDITOR_KEY = 'aplicatie-numerica:editor2d';
+  let use2d = !!window.MathfieldElement;
+  try { use2d = use2d && localStorage.getItem(EDITOR_KEY) !== 'off'; } catch (_) { /* ignore */ }
+  if (window.MathfieldElement) window.MathfieldElement.soundsDirectory = null;
+  // o singură casetă are editor; elementul se refolosește între randări ca să nu se piardă cursorul
+  let editor = null; // {id, el, content, error}
+
+  // „,” și „)” care nu aparțin exponentului / numitorului curent ies singure din el
+  function leaveGroups(el) {
+    for (let guard = 0; guard < 8; guard++) {
+      const depth = el.getElementInfo(el.position)?.depth || 0;
+      if (!depth) return;
+      let open = 0;
+      for (let p = el.position; p > 0; p--) {
+        const atom = el.getElementInfo(p) || {};
+        if (atom.depth < depth) break;
+        if (atom.depth === depth) open += atom.latex === '(' ? 1 : atom.latex === ')' ? -1 : 0;
+      }
+      if (open > 0 || !el.executeCommand('moveAfterParent')) return;
+    }
+  }
+
+  function mathEditor(region, defined) {
+    if (editor && editor.id === region.id && editor.content === region.content) return editor;
+    // o formulă netradusă rămâne LaTeX, ca să poată fi corectată tot în editorul 2D
+    const latex = region.content.includes('\\') ? region.content : window.MathIO.linearToLatex(region.content, defined);
+    if (latex === null) return null; // nu se poate reprezenta fidel: rămâne editorul text
+    const el = new window.MathfieldElement();
+    const id = region.id;
+    const state = { id, el, content: region.content, error: '' };
+    el.className = 'region-input math-2d';
+    el.setAttribute('aria-label', t('equation'));
+    el.addEventListener('input', () => {
+      const current = regions.find((r) => r.id === id);
+      if (!current) return;
+      try {
+        state.content = window.MathIO.latexToLinear(el.value);
+        state.error = '';
+      } catch (e) {
+        // formula rămâne vizibil greșită: nu calculăm altceva decât se vede
+        state.content = el.value;
+        state.error = e.message;
+      }
+      current.content = state.content;
+      typingTag = id;
+      scheduleRecalc();
+    });
+    el.addEventListener('focus', () => { activeId = id; });
+    el.addEventListener('keydown', (e) => {
+      // un spațiu înainte de „/” ar deveni singur numărătorul fracției
+      if (e.key === '/' && el.position > 0 && el.getValue(el.position - 1, el.position, 'latex') === '\\:') el.executeCommand('deleteBackward');
+      if (e.key === ',' || e.key === ')') leaveGroups(el);
+      if (e.key === 'Enter' || (e.key === 'Backspace' && el.value === '')) {
+        e.stopPropagation();
+        onRegionKey(e, regions.findIndex((r) => r.id === id));
+      }
+    }, { capture: true });
+    el.addEventListener('move-out', (e) => {
+      const step = { upward: -1, downward: 1 }[e.detail.direction];
+      const next = step && regions[regions.findIndex((r) => r.id === id) + step];
+      if (!next) return;
+      e.preventDefault();
+      activeId = next.id;
+      render();
+      focusRegion(next.id, true);
+    });
+    // după atașarea în pagină, sincron: un „mount” întârziat ar înghiți primele taste
+    state.init = () => {
+      state.init = null;
+      el.smartFence = false;
+      el.smartMode = false;
+      el.smartSuperscript = false; // exponentul poate avea mai multe cifre; ieși cu →
+      el.mathVirtualKeyboardPolicy = 'manual';
+      el.menuItems = [];
+      el.mathModeSpace = '\\:';
+      // doar scurtăturile pe care traducătorul le înțelege
+      el.inlineShortcuts = { pi: '\\pi', '<=': '\\le', '>=': '\\ge', '!=': '\\ne', ':=': '\\coloneq', '*': '\\cdot', sqrt: '\\sqrt{#?}' };
+      el.value = latex;
+      el.position = el.lastOffset;
+    };
+    editor = state;
+    return state;
+  }
+
+  // Butoanele de simboluri, în editorul 2D.
+  const LATEX_SYMBOLS = { 'π': '\\pi', '√(': '\\sqrt{#?}', '^2': '^2', '^': '^{#?}', '·': '\\cdot', '÷': '\\frac{#@}{#?}', ' := ': '\\coloneq', "'": '^{\\prime}', ' ≤ ': '\\le', ' ≥ ': '\\ge', ' °C': '\\degree C' };
+  function insert2d(el, text) {
+    el.focus();
+    if (LATEX_SYMBOLS[text]) el.insert(LATEX_SYMBOLS[text]);
+    else if (text.startsWith(' ')) el.insert(`\\:\\mathrm{${text.trim().replace(/\^(\d)/, '}^{$1')}}`);
+    else el.executeCommand(['typedText', text, { simulateKeystroke: true }]);
+    el.dispatchEvent(new Event('input'));
+  }
+
+  /* ================= Undo / Redo ================= */
+  function timeTravel(direction) {
+    clearTimeout(recalcTimer);
+    history.record(snapshot(), typingTag, Date.now());
+    typingTag = null;
+    const state = history[direction]();
+    if (state === null) { render(); return; }
+    ({ regions, filePath, doc } = JSON.parse(state));
+    if (!regions.some((r) => r.id === activeId)) activeId = null;
+    render();
+    if (activeId) focusRegion(activeId, true);
+  }
+
+  /* ================= Confirmare la pierderea modificărilor ================= */
+  const confirmDlg = document.getElementById('confirmDlg');
+  function confirmDiscard() {
+    if (!isDirty()) return Promise.resolve(true);
+    confirmDlg.returnValue = '';
+    confirmDlg.showModal();
+    return new Promise((resolve) => {
+      confirmDlg.addEventListener('close', () => resolve(confirmDlg.returnValue === 'ok'), { once: true });
+    });
   }
 
   /* ================= Randare matematică (pretty) ================= */
@@ -333,15 +532,25 @@
   function wrapBin(node, html) {
     return node && node.kind === 'bin' ? `(${html})` : html;
   }
+  // Precedența, ca parantezele scrise de utilizator să nu dispară din afișare.
+  const PREC = { cmp: 1, '+': 2, '-': 2, '*': 3, '.*': 3, './': 3, neg: 4 };
+  function prec(node) {
+    if (node.kind === 'bin') return PREC[node.op] || 9; // fracția și puterea se delimitează singure
+    return PREC[node.kind] || 9;
+  }
+  function operand(node, parentPrec) {
+    const html = prettyNode(node);
+    return prec(node) < parentPrec ? `(${html})` : html;
+  }
   function prettyNode(node) {
     if (!node) return '';
     switch (node.kind) {
       case 'num': return escapeHTML(formatNumber(node.value));
-      case 'var': return prettyVar(node.name);
+      case 'temp': return escapeHTML(Engine.astToPlain(node));
+      case 'var': return { degC: '°C', degF: '°F' }[node.name] || prettyVar(node.name);
       case 'neg': return `<span class="op">−</span>${wrapBin(node.arg, prettyNode(node.arg))}`;
       case 'fact': return `${wrapBin(node.arg, prettyNode(node.arg))}!`;
-      case ' transpose': return '';
-      case 'transpose': return `${prettyNode(node.arg)}<sup>T</sup>`;
+      case 'transpose': return `${wrapBin(node.arg, prettyNode(node.arg))}<sup>T</sup>`;
       case 'index': return `${prettyNode(node.target)}<span class="op">[</span>${node.indices.map(prettyNode).join('<span class="op">,</span>')}<span class="op">]</span>`;
       case 'cmp': {
         const sym = { '<': '<', '>': '>', '<=': '≤', '>=': '≥', '==': '=', '!=': '≠' }[node.op] || node.op;
@@ -349,13 +558,16 @@
       }
       case 'bin': {
         if (node.op === '^') {
-          return `${wrapBin(node.left, prettyNode(node.left))}<sup>${prettyNode(node.right)}</sup>`;
+          const base = node.left.kind === 'neg' || node.left.kind === 'cmp' ? `(${prettyNode(node.left)})` : wrapBin(node.left, prettyNode(node.left));
+          return `${base}<sup>${prettyNode(node.right)}</sup>`;
         }
         if (node.op === '/') {
           return `<span class="frac"><span class="frac-num">${prettyNode(node.left)}</span><span class="frac-den">${prettyNode(node.right)}</span></span>`;
         }
         const sym = node.op === '*' ? '<span class="op">·</span>' : node.op === '.*' ? '<span class="op">.*</span>' : node.op === './' ? '<span class="op">./</span>' : node.op === '.^' ? '<span class="op">.^</span>' : `<span class="op">${escapeHTML(node.op)}</span>`;
-        return `${prettyNode(node.left)} ${sym} ${prettyNode(node.right)}`;
+        const p = PREC[node.op] || 5;
+        const assoc = node.op === '+' || node.op === '*';
+        return `${operand(node.left, p)} ${sym} ${operand(node.right, assoc ? p : p + 1)}`;
       }
       case 'range': {
         const mid = node.step ? `:<span class="op">…</span>` : '';
@@ -385,9 +597,9 @@
     }
   }
 
-  function prettyLineHTML(content) {
+  function prettyLineHTML(content, defined) {
     try {
-      const parsed = parseLine(content);
+      const parsed = parseLine(content, defined);
       if (parsed.type === 'define-var') return `${prettyVar(parsed.name)} <span class="op">:=</span> ${prettyNode(parsed.body)}`;
       if (parsed.type === 'define-func') return `${escapeHTML(parsed.name)}<span class="op">(</span>${parsed.params.map(prettyVar).join('<span class="op">, </span>')}<span class="op">)</span> <span class="op">:=</span> ${prettyNode(parsed.body)}`;
       return prettyNode(parsed.body);
@@ -403,16 +615,16 @@
       return `<span class="defined-tag">${escapeHTML(t('defined'))}</span>`;
     }
     const v = result.value;
-    if (isQuantity(v)) {
-      const num = formatNumber(v.si / (v.factor || 1));
-      const unit = v.label ? `<span class="unit">${escapeHTML(v.label)}</span>` : '';
-      return `<span class="eq">=</span>${escapeHTML(num)}${unit}`;
-    }
+    if (v && v.symbolic) return `<span class="eq">=</span><span class="symbolic">${prettyNode(v.ast)}</span>`;
+    const unit = (isQuantity(v) || v.dims) && displayUnit(v) ? `<span class="unit">${escapeHTML(displayUnit(v))}</span>` : '';
+    const shown = (x) => formatNumber(x, doc.decimals);
+    if (isQuantity(v)) return `<span class="eq">=</span>${escapeHTML(shown(displayNumber(v, v.si)))}${unit}`;
     if (isMatrix(v)) {
-      const rows = v.rows.map((row) => '<tr>' + row.map((x) => `<td>${escapeHTML(formatValue(x))}</td>`).join('') + '</tr>').join('');
-      return `<span class="eq">=</span><span class="mat-wrap"><span class="mat-bracket-l">[</span><table class="matrix-table">${rows}</table><span class="mat-bracket-r">]</span></span>`;
+      const num = (x) => shown(v.dims ? displayNumber(v, x) : x);
+      const rows = v.rows.map((row) => '<tr>' + row.map((x) => `<td>${escapeHTML(num(x))}</td>`).join('') + '</tr>').join('');
+      return `<span class="eq">=</span><span class="mat-wrap"><span class="mat-bracket-l">[</span><table class="matrix-table">${rows}</table><span class="mat-bracket-r">]</span></span>${unit}`;
     }
-    return `<span class="eq">=</span>${escapeHTML(formatValue(v))}`;
+    return `<span class="eq">=</span>${escapeHTML(typeof v === 'number' ? shown(v) : formatValue(v))}`;
   }
 
   /* ================= Grafic SVG ================= */
@@ -497,7 +709,7 @@
   function plotHolderHTML(region, index) {
     const context = regions.slice(0, index);
     try {
-      const spec = parsePlotSpec(region.content);
+      const spec = parsePlotSpec(region.content, Engine.buildEnvironment(context, { lang }).vars.keys());
       const data = evaluatePlotData(spec, context, { lang });
       const legend = data.series.map((s, i) =>
         `<span class="chip"><span class="dot" style="background:${PLOT_COLORS[i % PLOT_COLORS.length]}"></span>${escapeHTML(s.label)}</span>`
@@ -524,7 +736,6 @@
     if (region.type === 'math' || region.type === 'text') {
       mk(region.type === 'text' ? '𝑥' : 'T', region.type === 'text' ? t('toMath') : t('toText'), () => {
         region.type = region.type === 'text' ? 'math' : 'text';
-        setDirty(true);
         render();
         focusRegion(region.id);
       });
@@ -535,7 +746,6 @@
     }
     mk('×', t('deleteRegion'), () => {
       regions.splice(index, 1);
-      setDirty(true);
       const next = regions[Math.min(index, regions.length - 1)];
       render(next ? next.id : null);
       if (next && (next.type === 'math' || next.type === 'text' || next.type === 'plot')) focusRegion(next.id, true);
@@ -603,22 +813,33 @@
   }
 
   function render(focusId) {
+    if (focusId) activeId = focusId; // caseta nouă apare direct în editorul potrivit
     const results = evaluateDocument(regions, { lang });
-    page.innerHTML = '';
+    const current = editor && regions.find((r) => r.id === editor.id);
+    // Editorul 2D pierde focusul (și taste) dacă e scos din pagină, deci rândul lui nu se mișcă.
+    const kept = use2d && !printing && current && current.id === activeId && current.type === 'math'
+      && current.content === editor.content && editor.row && editor.row.parentNode === page ? editor.row : null;
+    for (const child of [...page.children]) if (child !== kept) child.remove();
+    let passed = false;
+    const place = (el) => { if (kept && !passed) page.insertBefore(el, kept); else page.appendChild(el); };
     let errorCount = 0;
+    renderHeader();
+    place(headerEl);
+    const defined = new Set(); // variabilele de mai sus au prioritate față de unități
 
     if (!regions.length) {
       const note = document.createElement('div');
       note.className = 'empty-note';
       note.textContent = t('emptyNote');
-      page.appendChild(note);
+      place(note);
     }
 
     regions.forEach((region, index) => {
       const result = results[index];
       if (result && result.status === 'error') errorCount++;
 
-      const row = document.createElement('div');
+      const reuse = !!kept && region.id === editor.id;
+      const row = reuse ? kept : document.createElement('div');
       row.className = 'region' +
         (region.type === 'text' ? ' text-region' : '') +
         (region.type === 'plot' ? ' plot-region' : '') +
@@ -639,16 +860,29 @@
       });
       drag.addEventListener('dragend', () => row.classList.remove('dragging'));
 
-      const main = document.createElement('div');
+      const main = reuse ? row.querySelector('.region-main') : document.createElement('div');
       main.className = 'region-main';
+      if (reuse) for (const child of [...row.children]) if (child !== main) child.remove();
 
-      const isFocused = region.id === activeId;
+      const isFocused = !printing && region.id === activeId;
       const prettyHTML = region.type === 'math' && !isFocused && region.content.trim()
-        ? prettyLineHTML(region.content)
+        ? prettyLineHTML(region.content, defined)
         : null;
+      if (result && result.status === 'definition') {
+        const p = parseLine(region.content, defined);
+        if (p.type === 'define-var') defined.add(p.name);
+      }
 
       let input = null;
-      if (prettyHTML !== null) {
+      const math = use2d && !printing && isFocused && region.type === 'math' ? mathEditor(region, [...defined]) : null;
+      if (math) {
+        if (!reuse) main.appendChild(math.el);
+        math.row = row;
+        const hint = main.querySelector('.linear-hint') || document.createElement('div');
+        hint.className = 'linear-hint';
+        hint.textContent = math.error || (region.content ? `${t('computes')} ${region.content}` : '');
+        main.appendChild(hint);
+      } else if (prettyHTML !== null) {
         const pretty = document.createElement('div');
         pretty.className = 'region-pretty';
         pretty.innerHTML = prettyHTML;
@@ -659,6 +893,14 @@
           focusRegion(region.id, true);
         });
         main.appendChild(pretty);
+      } else if (printing && region.type !== 'table') {
+        // la tipărire textul trebuie să treacă pe rândul următor; specificația graficului nu se tipărește
+        if (region.type !== 'plot') {
+          const text = document.createElement('div');
+          text.className = 'region-print';
+          text.textContent = region.content;
+          main.appendChild(text);
+        }
       } else if (region.type !== 'table') {
         input = document.createElement('input');
         input.type = 'text';
@@ -676,6 +918,7 @@
         });
         input.addEventListener('input', () => {
           region.content = input.value;
+          typingTag = region.id;
           scheduleRecalc();
         });
         input.addEventListener('keydown', (e) => onRegionKey(e, index));
@@ -698,30 +941,31 @@
       res.className = 'region-result';
       if (result && result.status === 'error') {
         res.classList.add('error-text');
-        res.textContent = result.message;
+        res.textContent = region.content.includes('\\') ? t('untranslated') : result.message;
       } else {
         res.innerHTML = resultHTML(result);
       }
 
-      row.appendChild(drag);
-      row.appendChild(main);
+      if (reuse) row.insertBefore(drag, main);
+      else row.append(drag, main);
       if (region.type !== 'plot' && region.type !== 'table') row.appendChild(res);
       row.appendChild(makeTools(region, index));
 
-      row.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; });
-      row.addEventListener('drop', (e) => {
+      row.ondragover = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; };
+      row.ondrop = (e) => {
         e.preventDefault();
         const draggedId = e.dataTransfer.getData('text/plain');
         const from = regions.findIndex((r) => r.id === draggedId);
         if (from === -1 || from === index) return;
         const [moved] = regions.splice(from, 1);
         regions.splice(index, 0, moved);
-        setDirty(true);
         render(moved.id);
         if (moved.type !== 'table') focusRegion(moved.id);
-      });
+      };
 
-      page.appendChild(row);
+      if (reuse) passed = true;
+      else place(row);
+      if (math && math.init) math.init();
     });
 
     regionCountEl.textContent = t('regions')(regions.length);
@@ -733,17 +977,19 @@
       if (!statusText.classList.contains('error') || statusText.textContent.includes('ero') || statusText.textContent.includes('error')) {
         setStatus(t('ready'), false);
       }
-      statusChip.classList.toggle('dirty', dirty);
       statusChip.classList.remove('error');
     }
 
+    history.record(snapshot(), typingTag, Date.now());
+    typingTag = null;
+    updateDocTitle();
+    if (errorCount) statusChip.classList.add('error');
     autosave();
     if (focusId) focusRegion(focusId);
   }
 
   let recalcTimer = null;
   function scheduleRecalc() {
-    setDirty(true);
     clearTimeout(recalcTimer);
     recalcTimer = setTimeout(() => {
       const cursor = captureCursor();
@@ -772,7 +1018,8 @@
     const el = activeInputEl(id);
     if (!el) return;
     el.focus();
-    if (toEnd) { try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) { /* ignore */ } }
+    if (toEnd && el.tagName === 'MATH-FIELD') el.position = el.lastOffset;
+    else if (toEnd) { try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) { /* ignore */ } }
   }
 
   function onRegionKey(e, index) {
@@ -782,7 +1029,6 @@
       e.preventDefault();
       const created = region.type === 'plot' ? plotRegion('plot sin(x) | x=0..6.28') : mathRegion('');
       regions.splice(index + 1, 0, created);
-      setDirty(true);
       render(created.id);
       focusRegion(created.id);
     } else if (e.key === 'ArrowDown' && regions[index + 1]) {
@@ -799,7 +1045,6 @@
       e.preventDefault();
       const prev = regions[index - 1] || regions[index + 1];
       regions.splice(index, 1);
-      setDirty(true);
       if (prev) activeId = prev.id;
       render(prev ? prev.id : null);
       if (prev && prev.type !== 'table') focusRegion(prev.id, true);
@@ -809,7 +1054,6 @@
   function addRegion(region, focus) {
     regions.push(region);
     activeId = region.id;
-    setDirty(true);
     render(region.id);
     if (focus !== false && region.type !== 'table') focusRegion(region.id);
     const el = page.querySelector(`[data-id="${region.id}"]`);
@@ -824,11 +1068,16 @@
       regions.push(target);
     }
     const el = activeInputEl(target.id);
+    if (use2d && target.type === 'math') {
+      activeId = target.id;
+      render();
+      const field = activeInputEl(target.id);
+      if (field && field.tagName === 'MATH-FIELD') { insert2d(field, text); return; }
+    }
     let pos = target.content.length;
     if (el && document.activeElement === el && typeof el.selectionStart === 'number') pos = el.selectionStart;
     target.content = target.content.slice(0, pos) + text + target.content.slice(pos);
     activeId = target.id;
-    setDirty(true);
     render(target.id);
     const after = activeInputEl(target.id);
     if (after) {
@@ -863,7 +1112,6 @@
       lang,
     }).map((r) => ({ id: uid(), ...r }));
     regions.push(...created);
-    setDirty(true);
     return created;
   }
 
@@ -919,14 +1167,15 @@
       const res = results[i];
       if (!res || res.status === 'error') { aoa.push([num, t('typeMath'), region.content, res ? res.message : '', '', '']); return; }
       const v = res.value;
+      if (v && v.symbolic) { aoa.push([num, t('typeMath'), region.content, formatValue(v), '', '']); return; }
       if (v === null || v === undefined) { aoa.push([num, t('typeMath'), region.content, '', '', '']); return; }
       if (isQuantity(v)) {
-        aoa.push([num, t('typeMath'), region.content, formatNumber(v.si / (v.factor || 1)), v.label || '', Engine.dimsLabel(v.dims)]);
+        aoa.push([num, t('typeMath'), region.content, formatNumber(displayNumber(v, v.si)), displayUnit(v), Engine.dimsLabel(v.dims)]);
         return;
       }
       if (isMatrix(v)) {
-        const cell = v.rows.map((r) => r.map((x) => formatNumber(x)).join(' ')).join(' | ');
-        aoa.push([num, t('typeMath'), region.content, cell, '', `${v.rows.length}×${v.rows[0] ? v.rows[0].length : 0}`]);
+        const cell = v.rows.map((r) => r.map((x) => formatNumber(v.dims ? displayNumber(v, x) : x)).join(' ')).join(' | ');
+        aoa.push([num, t('typeMath'), region.content, cell, v.dims ? displayUnit(v) : '', `${v.rows.length}×${v.rows[0] ? v.rows[0].length : 0}`]);
         return;
       }
       aoa.push([num, t('typeMath'), region.content, formatValue(v), '', '']);
@@ -993,16 +1242,17 @@
     return filePath ? basename(filePath) : t('defaultFile');
   }
 
-  async function doSave() {
+  async function doSave(saveAs) {
     const content = serialize();
+    const key = contentKey();
     const api = window.calcAPI;
     if (api && api.saveFile) {
       try {
-        const res = await api.saveFile(content, defaultSheetName());
+        const res = await api.saveFile(content, defaultSheetName(), filePath, !!saveAs);
         if (res && res.path) {
-          filePath = res.path.endsWith(OWN_EXT) || res.path.endsWith('.json') ? res.path : res.path;
-          setDirty(false);
-          updateDocTitle();
+          filePath = res.path;
+          markSaved(key);
+          render();
           setStatus(t('saved')(res.path), false);
         }
       } catch (e) {
@@ -1011,26 +1261,27 @@
       return;
     }
     downloadBlob(content, defaultSheetName(), 'application/json');
-    setDirty(false);
-    updateDocTitle();
+    markSaved(key);
+    render();
     setStatus(t('saveDownloaded'), false);
   }
 
   function applyLoaded(data, pathLabel) {
     regions = data.regions;
+    doc = data.doc;
     filePath = pathLabel;
     if (data.lang && data.lang !== lang) {
       lang = data.lang;
       applyI18n();
     }
-    setDirty(false);
-    updateDocTitle();
+    markSaved();
     activeId = regions[0] ? regions[0].id : null;
     render();
     setStatus(t('opened')(pathLabel), false);
   }
 
   async function doOpen() {
+    if (!(await confirmDiscard())) return;
     const api = window.calcAPI;
     if (api && api.openFile) {
       try {
@@ -1067,20 +1318,40 @@
     dataFileInput.value = '';
   });
 
-  function newSheet() {
-    regions = [mathRegion('')];
+  // Înlocuiește toată foaia (se poate anula cu Ctrl+Z).
+  async function replaceSheet(next, message) {
+    if (!(await confirmDiscard())) return;
+    regions = next();
+    doc = DataIO.normalizeDoc();
     filePath = null;
-    activeId = regions[0].id;
-    setDirty(true);
-    render(regions[0].id);
-    focusRegion(regions[0].id);
-    setStatus(t('newSheet'), false);
+    activeId = regions.length === 1 ? regions[0].id : null;
+    markSaved();
+    render(activeId);
+    setStatus(t(message), false);
   }
 
   /* ================= Legături UI ================= */
-  document.getElementById('btnNew').addEventListener('click', newSheet);
+  const blank = () => [mathRegion('')];
+  document.getElementById('btnNew').addEventListener('click', () => replaceSheet(blank, 'newSheet'));
   document.getElementById('btnOpen').addEventListener('click', doOpen);
-  document.getElementById('btnSave').addEventListener('click', doSave);
+  document.getElementById('btnSave').addEventListener('click', () => doSave(false));
+  document.getElementById('btnSaveAs').addEventListener('click', () => doSave(true));
+  document.getElementById('btnPdf').addEventListener('click', exportPdf);
+  const editorToggle = document.getElementById('editor2d');
+  editorToggle.checked = use2d;
+  editorToggle.disabled = !window.MathfieldElement;
+  editorToggle.addEventListener('change', () => {
+    use2d = editorToggle.checked;
+    editor = null;
+    try { localStorage.setItem(EDITOR_KEY, use2d ? 'on' : 'off'); } catch (_) { /* ignore */ }
+    render();
+  });
+  document.getElementById('decimals').addEventListener('change', (e) => {
+    doc.decimals = e.target.value === '' ? null : Number(e.target.value);
+    render();
+  });
+  document.getElementById('btnUndo').addEventListener('click', () => timeTravel('undo'));
+  document.getElementById('btnRedo').addEventListener('click', () => timeTravel('redo'));
   document.getElementById('btnAddMath').addEventListener('click', () => addRegion(mathRegion('')));
   document.getElementById('btnAddText').addEventListener('click', () => addRegion(textRegion('')));
   document.getElementById('btnAddPlot').addEventListener('click', () => addRegion(plotRegion('plot sin(x), cos(x) | x=0..6.28')));
@@ -1089,24 +1360,8 @@
     addRegion(mathRegion('yv := sin(xv)'), false);
     addRegion(plotRegion('plot(xv, yv)'));
   });
-  document.getElementById('btnSample').addEventListener('click', () => {
-    regions = sampleRegions();
-    filePath = null;
-    activeId = null;
-    setDirty(true);
-    render();
-    setStatus(t('sampleLoaded'), false);
-    page.scrollTop = 0;
-  });
-  document.getElementById('btnClear').addEventListener('click', () => {
-    regions = [mathRegion('')];
-    filePath = null;
-    activeId = regions[0].id;
-    setDirty(true);
-    render(regions[0].id);
-    focusRegion(regions[0].id);
-    setStatus(t('cleared'), false);
-  });
+  document.getElementById('btnSample').addEventListener('click', () => replaceSheet(sampleRegions, 'sampleLoaded'));
+  document.getElementById('btnClear').addEventListener('click', () => replaceSheet(blank, 'cleared'));
   document.getElementById('btnImportData').addEventListener('click', importData);
   document.getElementById('btnExportCsv').addEventListener('click', () => exportOverall('csv'));
   document.getElementById('btnExportXlsx').addEventListener('click', () => exportOverall('excel'));
@@ -1133,14 +1388,35 @@
     if (e.target === page) addRegion(mathRegion(''));
   });
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    if (!(e.ctrlKey || e.metaKey) || confirmDlg.open) return;
+    const key = e.key.toLowerCase();
+    if ('szyp'.includes(key)) e.stopPropagation(); // editorul 2D are propriul Undo; îl folosim pe al foii
+    if (key === 'p') {
       e.preventDefault();
-      doSave();
+      exportPdf();
+    } else if (key === 's') {
+      e.preventDefault();
+      doSave(e.shiftKey);
+    } else if (key === 'z' || key === 'y') {
+      e.preventDefault();
+      timeTravel(key === 'y' || e.shiftKey ? 'redo' : 'undo');
     }
+  }, { capture: true });
+  window.addEventListener('symbolic-ready', () => render());
+  // Electron: main.cjs întreabă utilizatorul; în browser apare avertismentul standard.
+  window.addEventListener('beforeunload', (e) => {
+    if (!isDirty()) return;
+    e.preventDefault();
+    e.returnValue = '';
   });
 
   /* ================= Pornire ================= */
   applyI18n();
-  regions = loadAutosave() || sampleRegions();
+  const restored = loadAutosave();
+  regions = restored ? restored.regions : sampleRegions();
+  if (restored) doc = restored.doc;
+  if (restored) {
+    try { ({ filePath = null, savedKey = null } = JSON.parse(localStorage.getItem(META_KEY)) || {}); } catch (_) { /* fără meta: tratăm ca nesalvată */ }
+  } else markSaved();
   render();
 })();
