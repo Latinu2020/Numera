@@ -72,6 +72,7 @@ Tab **Date**:
 - **Statistici**: `mean`, `median`, `stdev`, `var`, `sort`, `corr`, `min`, `max`, `sum`.
 - **Funcții matematice**: `sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round` + constante `π/pi`, `e`, `tau`.
 - **Siguranța foii**: Anulează/Refă (`Ctrl+Z` / `Ctrl+Y`), Salvează (`Ctrl+S`) și Salvează ca (`Ctrl+Shift+S`), confirmare înainte de a înlocui o foaie nesalvată, avertisment la închidere.
+- **Editor 2D** (MathLive): fracții, radicali și exponenți scrise direct; sub casetă apare expresia liniară calculată. Se poate opri din tabul Vizualizare. Liniile pe care nu le poate reprezenta fidel (integrale, operații `.*`) se editează ca text.
 - **Documente**: antet (titlu, proiect, autor, dată), număr de zecimale pentru rezultate, export **PDF** A4 cu titlu și număr de pagină (`Ctrl+P`).
 - **Zoom** 60–160% (tab Vizualizare), ștergere/navigare cu tastatura ca în Mathcad.
 
@@ -88,6 +89,7 @@ la editarea liniară (`x^2`, `a/b`).
 - `engine.js` — parser/evaluator: variabile, funcții, matrice, unități, solve, integrale/derivate numerice, plot-data, erori RO/EN
 - `xlsxio.cjs` — citire/scriere `.xlsx` (read-excel-file / write-excel-file)
 - `history.js` — istoric Undo/Redo
+- `mathio.js` — traducere între sintaxa liniară și editorul 2D
 - `dataio.js` — CSV pur (parsare/scriere), normalizare dataset, nume sigure
 - `test-engine.cjs`, `test-features.cjs`, `test-dataio.cjs` — teste automate
 

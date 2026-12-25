@@ -18,6 +18,7 @@
     ro: {
       appName: 'Aplicație Numerică', docUnsaved: 'foaie de calcul — nesalvată', docNew: 'foaie nouă',
       tabFile: 'Fișier', tabMath: 'Matematică', tabUnits: 'Unități', tabPlot: 'Grafic', tabData: 'Date', tabView: 'Vizualizare',
+      editor2d: 'Editor 2D', computes: 'calculează:', untranslated: 'Formulă netradusă. Deschide caseta și corecteaz-o (din exponent, indice sau numitor ieși cu →).',
       exportPdf: 'Export PDF', decimals: 'Zecimale:', decimalsAuto: 'Auto',
       docHeader: 'Antetul documentului', docTitleField: 'Titlul documentului', docProject: 'Proiect', docAuthor: 'Autor', docDate: 'Data',
       new: 'Nou', open: 'Deschide .ncalc', save: 'Salvează', saveAs: 'Salvează ca…', undo: 'Anulează', redo: 'Refă',
@@ -60,6 +61,7 @@
     en: {
       appName: 'Numeric Application', docUnsaved: 'calculation sheet — unsaved', docNew: 'new sheet',
       tabFile: 'File', tabMath: 'Math', tabUnits: 'Units', tabPlot: 'Plot', tabData: 'Data', tabView: 'View',
+      editor2d: '2D editor', computes: 'computes:', untranslated: 'Untranslated formula. Open the region and fix it (press → to leave an exponent, subscript or denominator).',
       exportPdf: 'Export PDF', decimals: 'Decimals:', decimalsAuto: 'Auto',
       docHeader: 'Document header', docTitleField: 'Document title', docProject: 'Project', docAuthor: 'Author', docDate: 'Date',
       new: 'New', open: 'Open .ncalc', save: 'Save', saveAs: 'Save as…', undo: 'Undo', redo: 'Redo',
@@ -181,7 +183,7 @@
       <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
       <li>File → own format <code>.ncalc</code>; Data tab → CSV / Excel import & export</li>
       <li>Functions: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
-      <h3>Editing</h3><ul><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo, redo • <code>Ctrl+S</code> save • <code>Ctrl+Shift+S</code> save as • <code>Ctrl+P</code> export PDF</li><li><code>Enter</code> new region • <code>↑/↓</code> navigate • <code>Backspace</code> on empty deletes • drag ⠿ reorders</li></ul>
+      <h3>Editing</h3><ul><li>2D editor: <code>/</code> fraction, <code>sqrt(</code> radical, <code>^</code> exponent, <code>_</code> subscript; press <code>→</code> to leave them</li><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> undo, redo • <code>Ctrl+S</code> save • <code>Ctrl+Shift+S</code> save as • <code>Ctrl+P</code> export PDF</li><li><code>Enter</code> new region • <code>↑/↓</code> navigate • <code>Backspace</code> on empty deletes • drag ⠿ reorders</li></ul>
       </div></div>`;
     }
     return `<h2>Sintaxă rapidă</h2><div class="help-cols"><div>
@@ -206,7 +208,7 @@
     <li><code>plot sin(x), cos(x) | x=0..6.28</code> &nbsp;•&nbsp; <code>plot(xv, yv)</code></li>
     <li>Fișier → format propriu <code>.ncalc</code>; tabul Date → import/export CSV / Excel</li>
     <li>Funcții: sin cos tan asin acos atan sinh cosh tanh sqrt exp ln log abs floor ceil round det inv identity zeros ones diag trace norm dot cross lsolve rank augment stack submatrix eigenvals eigenvecs sum mean median stdev sort corr linspace to</li></ul>
-    <h3>Editare</h3><ul><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> anulează, refă • <code>Ctrl+S</code> salvează • <code>Ctrl+Shift+S</code> salvează ca • <code>Ctrl+P</code> export PDF</li><li><code>Enter</code> casetă nouă • <code>↑/↓</code> navigare • <code>Backspace</code> pe goală șterge • trage ⠿ reordonează</li></ul>
+    <h3>Editare</h3><ul><li>Editor 2D: <code>/</code> fracție, <code>sqrt(</code> radical, <code>^</code> exponent, <code>_</code> indice; ieși din ele cu <code>→</code></li><li><code>Ctrl+Z</code> / <code>Ctrl+Y</code> anulează, refă • <code>Ctrl+S</code> salvează • <code>Ctrl+Shift+S</code> salvează ca • <code>Ctrl+P</code> export PDF</li><li><code>Enter</code> casetă nouă • <code>↑/↓</code> navigare • <code>Backspace</code> pe goală șterge • trage ⠿ reordonează</li></ul>
     </div></div>`;
   }
 
@@ -374,7 +376,6 @@
     }
     headerEl.classList.toggle('empty', headerFields.every(({ key }) => !doc[key]));
     document.getElementById('decimals').value = doc.decimals === null ? '' : String(doc.decimals);
-    page.appendChild(headerEl);
   }
 
   /* ================= Export PDF ================= */
@@ -399,6 +400,85 @@
     // după render(), care altfel ar suprascrie mesajul
     if (done) setStatus(t('exported')(done), false);
     if (failure) setStatus(failure, true);
+  }
+
+  /* ================= Editor 2D (MathLive) ================= */
+  const EDITOR_KEY = 'aplicatie-numerica:editor2d';
+  let use2d = !!window.MathfieldElement;
+  try { use2d = use2d && localStorage.getItem(EDITOR_KEY) !== 'off'; } catch (_) { /* ignore */ }
+  if (window.MathfieldElement) window.MathfieldElement.soundsDirectory = null;
+  // o singură casetă are editor; elementul se refolosește între randări ca să nu se piardă cursorul
+  let editor = null; // {id, el, content, error}
+
+  function mathEditor(region, defined) {
+    if (editor && editor.id === region.id && editor.content === region.content) return editor;
+    // o formulă netradusă rămâne LaTeX, ca să poată fi corectată tot în editorul 2D
+    const latex = region.content.includes('\\') ? region.content : window.MathIO.linearToLatex(region.content, defined);
+    if (latex === null) return null; // nu se poate reprezenta fidel: rămâne editorul text
+    const el = new window.MathfieldElement();
+    const id = region.id;
+    const state = { id, el, content: region.content, error: '' };
+    el.className = 'region-input math-2d';
+    el.setAttribute('aria-label', t('equation'));
+    el.addEventListener('input', () => {
+      const current = regions.find((r) => r.id === id);
+      if (!current) return;
+      try {
+        state.content = window.MathIO.latexToLinear(el.value);
+        state.error = '';
+      } catch (e) {
+        // formula rămâne vizibil greșită: nu calculăm altceva decât se vede
+        state.content = el.value;
+        state.error = e.message;
+      }
+      current.content = state.content;
+      typingTag = id;
+      scheduleRecalc();
+    });
+    el.addEventListener('focus', () => { activeId = id; });
+    el.addEventListener('keydown', (e) => {
+      // un spațiu înainte de „/” ar deveni singur numărătorul fracției
+      if (e.key === '/' && el.position > 0 && el.getValue(el.position - 1, el.position, 'latex') === '\\:') el.executeCommand('deleteBackward');
+      if (e.key === 'Enter' || (e.key === 'Backspace' && el.value === '')) {
+        e.stopPropagation();
+        onRegionKey(e, regions.findIndex((r) => r.id === id));
+      }
+    }, { capture: true });
+    el.addEventListener('move-out', (e) => {
+      const step = { upward: -1, downward: 1 }[e.detail.direction];
+      const next = step && regions[regions.findIndex((r) => r.id === id) + step];
+      if (!next) return;
+      e.preventDefault();
+      activeId = next.id;
+      render();
+      focusRegion(next.id, true);
+    });
+    // după atașarea în pagină, sincron: un „mount” întârziat ar înghiți primele taste
+    state.init = () => {
+      state.init = null;
+      el.smartFence = false;
+      el.smartMode = false;
+      el.smartSuperscript = false; // exponentul poate avea mai multe cifre; ieși cu →
+      el.mathVirtualKeyboardPolicy = 'manual';
+      el.menuItems = [];
+      el.mathModeSpace = '\\:';
+      // doar scurtăturile pe care traducătorul le înțelege
+      el.inlineShortcuts = { pi: '\\pi', '<=': '\\le', '>=': '\\ge', '!=': '\\ne', ':=': '\\coloneq', '*': '\\cdot', sqrt: '\\sqrt{#?}' };
+      el.value = latex;
+      el.position = el.lastOffset;
+    };
+    editor = state;
+    return state;
+  }
+
+  // Butoanele de simboluri, în editorul 2D.
+  const LATEX_SYMBOLS = { 'π': '\\pi', '√(': '\\sqrt{#?}', '^2': '^2', '^': '^{#?}', '·': '\\cdot', '÷': '\\frac{#@}{#?}', ' := ': '\\coloneq', "'": '^{\\prime}', ' ≤ ': '\\le', ' ≥ ': '\\ge', ' °C': '\\degree C' };
+  function insert2d(el, text) {
+    el.focus();
+    if (LATEX_SYMBOLS[text]) el.insert(LATEX_SYMBOLS[text]);
+    else if (text.startsWith(' ')) el.insert(`\\:\\mathrm{${text.trim().replace(/\^(\d)/, '}^{$1')}}`);
+    else el.executeCommand(['typedText', text, { simulateKeystroke: true }]);
+    el.dispatchEvent(new Event('input'));
   }
 
   /* ================= Undo / Redo ================= */
@@ -714,24 +794,33 @@
   }
 
   function render(focusId) {
+    if (focusId) activeId = focusId; // caseta nouă apare direct în editorul potrivit
     const results = evaluateDocument(regions, { lang });
-    page.innerHTML = '';
+    const current = editor && regions.find((r) => r.id === editor.id);
+    // Editorul 2D pierde focusul (și taste) dacă e scos din pagină, deci rândul lui nu se mișcă.
+    const kept = use2d && !printing && current && current.id === activeId && current.type === 'math'
+      && current.content === editor.content && editor.row && editor.row.parentNode === page ? editor.row : null;
+    for (const child of [...page.children]) if (child !== kept) child.remove();
+    let passed = false;
+    const place = (el) => { if (kept && !passed) page.insertBefore(el, kept); else page.appendChild(el); };
     let errorCount = 0;
     renderHeader();
+    place(headerEl);
     const defined = new Set(); // variabilele de mai sus au prioritate față de unități
 
     if (!regions.length) {
       const note = document.createElement('div');
       note.className = 'empty-note';
       note.textContent = t('emptyNote');
-      page.appendChild(note);
+      place(note);
     }
 
     regions.forEach((region, index) => {
       const result = results[index];
       if (result && result.status === 'error') errorCount++;
 
-      const row = document.createElement('div');
+      const reuse = !!kept && region.id === editor.id;
+      const row = reuse ? kept : document.createElement('div');
       row.className = 'region' +
         (region.type === 'text' ? ' text-region' : '') +
         (region.type === 'plot' ? ' plot-region' : '') +
@@ -752,8 +841,9 @@
       });
       drag.addEventListener('dragend', () => row.classList.remove('dragging'));
 
-      const main = document.createElement('div');
+      const main = reuse ? row.querySelector('.region-main') : document.createElement('div');
       main.className = 'region-main';
+      if (reuse) for (const child of [...row.children]) if (child !== main) child.remove();
 
       const isFocused = !printing && region.id === activeId;
       const prettyHTML = region.type === 'math' && !isFocused && region.content.trim()
@@ -765,7 +855,15 @@
       }
 
       let input = null;
-      if (prettyHTML !== null) {
+      const math = use2d && !printing && isFocused && region.type === 'math' ? mathEditor(region, [...defined]) : null;
+      if (math) {
+        if (!reuse) main.appendChild(math.el);
+        math.row = row;
+        const hint = main.querySelector('.linear-hint') || document.createElement('div');
+        hint.className = 'linear-hint';
+        hint.textContent = math.error || (region.content ? `${t('computes')} ${region.content}` : '');
+        main.appendChild(hint);
+      } else if (prettyHTML !== null) {
         const pretty = document.createElement('div');
         pretty.className = 'region-pretty';
         pretty.innerHTML = prettyHTML;
@@ -824,18 +922,18 @@
       res.className = 'region-result';
       if (result && result.status === 'error') {
         res.classList.add('error-text');
-        res.textContent = result.message;
+        res.textContent = region.content.includes('\\') ? t('untranslated') : result.message;
       } else {
         res.innerHTML = resultHTML(result);
       }
 
-      row.appendChild(drag);
-      row.appendChild(main);
+      if (reuse) row.insertBefore(drag, main);
+      else row.append(drag, main);
       if (region.type !== 'plot' && region.type !== 'table') row.appendChild(res);
       row.appendChild(makeTools(region, index));
 
-      row.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; });
-      row.addEventListener('drop', (e) => {
+      row.ondragover = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; };
+      row.ondrop = (e) => {
         e.preventDefault();
         const draggedId = e.dataTransfer.getData('text/plain');
         const from = regions.findIndex((r) => r.id === draggedId);
@@ -844,9 +942,11 @@
         regions.splice(index, 0, moved);
         render(moved.id);
         if (moved.type !== 'table') focusRegion(moved.id);
-      });
+      };
 
-      page.appendChild(row);
+      if (reuse) passed = true;
+      else place(row);
+      if (math && math.init) math.init();
     });
 
     regionCountEl.textContent = t('regions')(regions.length);
@@ -899,7 +999,8 @@
     const el = activeInputEl(id);
     if (!el) return;
     el.focus();
-    if (toEnd) { try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) { /* ignore */ } }
+    if (toEnd && el.tagName === 'MATH-FIELD') el.position = el.lastOffset;
+    else if (toEnd) { try { el.setSelectionRange(el.value.length, el.value.length); } catch (_) { /* ignore */ } }
   }
 
   function onRegionKey(e, index) {
@@ -948,6 +1049,12 @@
       regions.push(target);
     }
     const el = activeInputEl(target.id);
+    if (use2d && target.type === 'math') {
+      activeId = target.id;
+      render();
+      const field = activeInputEl(target.id);
+      if (field && field.tagName === 'MATH-FIELD') { insert2d(field, text); return; }
+    }
     let pos = target.content.length;
     if (el && document.activeElement === el && typeof el.selectionStart === 'number') pos = el.selectionStart;
     target.content = target.content.slice(0, pos) + text + target.content.slice(pos);
@@ -1210,6 +1317,15 @@
   document.getElementById('btnSave').addEventListener('click', () => doSave(false));
   document.getElementById('btnSaveAs').addEventListener('click', () => doSave(true));
   document.getElementById('btnPdf').addEventListener('click', exportPdf);
+  const editorToggle = document.getElementById('editor2d');
+  editorToggle.checked = use2d;
+  editorToggle.disabled = !window.MathfieldElement;
+  editorToggle.addEventListener('change', () => {
+    use2d = editorToggle.checked;
+    editor = null;
+    try { localStorage.setItem(EDITOR_KEY, use2d ? 'on' : 'off'); } catch (_) { /* ignore */ }
+    render();
+  });
   document.getElementById('decimals').addEventListener('change', (e) => {
     doc.decimals = e.target.value === '' ? null : Number(e.target.value);
     render();
@@ -1254,6 +1370,7 @@
   document.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || confirmDlg.open) return;
     const key = e.key.toLowerCase();
+    if ('szyp'.includes(key)) e.stopPropagation(); // editorul 2D are propriul Undo; îl folosim pe al foii
     if (key === 'p') {
       e.preventDefault();
       exportPdf();
@@ -1264,7 +1381,7 @@
       e.preventDefault();
       timeTravel(key === 'y' || e.shiftKey ? 'redo' : 'undo');
     }
-  });
+  }, { capture: true });
   // Electron: main.cjs întreabă utilizatorul; în browser apare avertismentul standard.
   window.addEventListener('beforeunload', (e) => {
     if (!isDirty()) return;

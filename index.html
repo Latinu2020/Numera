@@ -138,6 +138,7 @@
       </div>
       <div class="tool-sep"></div>
       <div class="tool-group">
+        <label class="panel-label"><input type="checkbox" id="editor2d" /> <span data-i18n="editor2d">Editor 2D</span></label>
         <label class="panel-label" for="decimals" data-i18n="decimals">Zecimale:</label>
         <select id="decimals" class="tool">
           <option value="" data-i18n="decimalsAuto">Auto</option>
@@ -176,7 +177,9 @@
 
   <input type="file" id="fileInput" accept=".ncalc,.json,application/json" hidden />
   <input type="file" id="dataFileInput" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden />
+  <script src="node_modules/mathlive/mathlive.min.js"></script>
   <script src="engine.js"></script>
+  <script src="mathio.js"></script>
   <script src="dataio.js"></script>
   <script src="history.js"></script>
   <script src="renderer.js"></script>

@@ -148,7 +148,7 @@
         this.next();
         left = { kind: 'bin', op: t.text, left, right: this.parseUnary() };
       } else if (this.startsPrimary()) {
-        left = { kind: 'bin', op: '*', left, right: this.parseUnary() };
+        left = { kind: 'bin', op: '*', left, right: this.parseUnary(), implicit: true };
       } else break;
     }
     return left;
@@ -174,7 +174,7 @@
   Parser.prototype.parsePower = function () {
     let base = this.parsePostfix();
     if (base.kind === 'num' && this.startsTemp()) return { kind: 'temp', value: base.value, unit: this.next().text };
-    if (base.kind === 'num' && this.startsUnit()) return { kind: 'bin', op: '*', left: base, right: this.parsePower() };
+    if (base.kind === 'num' && this.startsUnit()) return { kind: 'bin', op: '*', left: base, right: this.parsePower(), implicit: true };
     if (this.isOp('^')) {
       this.next();
       return { kind: 'bin', op: '^', left: base, right: this.parseUnary() };
