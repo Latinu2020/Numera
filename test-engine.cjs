@@ -152,6 +152,7 @@ console.log('Exemplu formatat:', formatValue(demo[5].value));
     [['to(10 m / 4 m, m)'], 'ERR'], // raport adimensional, nu metri
     [['to(1 m + 2 m / 2 s * 1 s, m)'], '2 m'],
     [['f(m) := 1/2 m', 'f(4)'], '2'],
+    [['to(6 m / 2 m * 1 m, m)'], '3 m'], // „m” ca argument al lui to() rămâne unitate
     [['max(2 m, 50 cm)'], '2 m'],
     [['min(2 m, 50 cm)'], '50 cm'],
     [['min(3 kg, 2)'], 'ERR'],
